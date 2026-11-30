@@ -102,6 +102,15 @@
               </span>
               <span class="text-xs text-gray-400">{{ typePdvLabel(selectedPDV.sous_categorie_pdv) || 'Type non renseigné' }}</span>
             </div>
+            <!-- PDV déjà vu ce mois-ci : dit AVANT la visite qu'elle ne comptera pas. -->
+            <div
+              v-if="dejaVuMessage"
+              class="mt-2 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200"
+              role="alert"
+            >
+              <UIcon name="i-heroicons-exclamation-triangle" class="mt-0.5 h-5 w-5 shrink-0" />
+              <span>{{ dejaVuMessage }} Vous pouvez choisir un autre PDV.</span>
+            </div>
             <div class="mt-2 flex items-center justify-between gap-2">
               <p class="text-xs text-gray-400">Les suggestions ne remplacent jamais votre choix.</p>
               <button type="button" class="shrink-0 text-xs font-semibold text-fc-red underline underline-offset-2 disabled:opacity-50" :disabled="nearestPdvLoading || pdvLoading" @click="suggestNearestPdv">
@@ -528,6 +537,8 @@ import type { PDV, VisiteData, VisiteConcurrence, VisiteActions } from '~/types'
 import { getSkus, quantityToLegacyStatus, categoryPresent, categoriesFormulaire, type ProductCategoryDef } from '~/utils/products'
 import { statutMarqueDerive } from '~/utils/concurrence'
 import { estMerchandiserProgramme } from '~/utils/agences'
+import { bornesDuMois, messageDejaVu } from '~/utils/dejaVuCeMois'
+import { toIsoJour } from '~/utils/periode'
 import { CATEGORIES_RELEVE, categorieRenseignee } from '~/utils/visiteCompletude'
 import { ssfDuJour, pdvDansSousZone, libelleSousZone } from '~/utils/ssfTerrain'
 import { describeSupabaseError, estErreurReseau } from '~/utils/supabaseErrors'
@@ -1105,6 +1116,47 @@ async function loadPreviousVisit(pdvId: string) {
   }
 }
 
+// PDV déjà vu ce mois-ci (merchandisers d'agence) : même règle que la base
+// (une fois par mois), vérifiée dès le choix du PDV, plus seulement après
+// l'enregistrement. Hors ligne ou en cas d'erreur : rien n'est affiché, la
+// visite n'est jamais bloquée.
+const dejaVuMessage = ref<string | null>(null)
+let dejaVuDemande = 0
+
+async function verifierDejaVu(pdvId: string) {
+  const demande = ++dejaVuDemande
+  dejaVuMessage.value = null
+  const userId = user.value?.id
+  if (!pdvId || !userId || !estAtom.value || !isOnline.value) return
+  try {
+    const aujourdhui = toIsoJour(new Date())
+    const { debut, fin } = bornesDuMois(aujourdhui)
+    const [visites, tournees] = await Promise.all([
+      supabase.from('visites').select('date_visite')
+        .eq('user_id', userId).eq('pdv_id', pdvId)
+        .gte('date_visite', `${debut}T00:00:00Z`)
+        .order('date_visite', { ascending: false }).limit(1),
+      supabase.from('routings').select('id, date_routing')
+        .eq('user_id', userId).gte('date_routing', debut).lte('date_routing', fin)
+        .neq('date_routing', aujourdhui).neq('status', 'cancelled'),
+    ])
+    let tourneePrevue: string | null = null
+    const listeTournees = (tournees.data || []) as { id: string, date_routing: string }[]
+    const ids = listeTournees.map(t => t.id)
+    if (ids.length) {
+      const { data } = await supabase.from('routing_pdv').select('routing_id')
+        .eq('pdv_id', pdvId).in('routing_id', ids).limit(1)
+      const rid = (data as any[] | null)?.[0]?.routing_id
+      tourneePrevue = rid ? listeTournees.find(t => t.id === rid)?.date_routing || null : null
+    }
+    if (demande !== dejaVuDemande) return
+    dejaVuMessage.value = messageDejaVu({ derniereVisite: (visites.data as any[] | null)?.[0]?.date_visite || null, tourneePrevue }, aujourdhui)
+  }
+  catch {
+    if (demande === dejaVuDemande) dejaVuMessage.value = null
+  }
+}
+
 function applyPreviousVisit() {
   const data = previousVisit.value?.data
   if (!data) return
@@ -1547,7 +1599,10 @@ watch(() => form.pdv_id, (pdvId, previousPdvId) => {
     rememberPdv(pdvId)
   }
   void loadPreviousVisit(pdvId)
+  void verifierDejaVu(pdvId)
 })
+// Profil chargé après le PDV (ouverture depuis la tournée) : on vérifie à nouveau.
+watch(estAtom, () => { void verifierDejaVu(form.pdv_id) })
 
 watch(form, saveDraft, { deep: true })
 watch(currentTab, saveDraft)
