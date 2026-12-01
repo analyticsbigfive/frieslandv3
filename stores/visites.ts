@@ -152,7 +152,9 @@ export const useVisitesStore = defineStore('visites', () => {
     for (let from = 0; from <= limite; from += PAGE) {
       const { data, error } = await avecRepliSituation(() => appliquerFiltres(supabase
         .from('visites')
-        .select(selectVisite())
+        // Sans situation_tournee : absente du fichier Excel, et colonne
+        // calculée évaluée ligne par ligne (jusqu'à 5000 appels par export).
+        .select(SELECT_VISITE)
         .order('date_visite', { ascending: false })
         .order('id', { ascending: true }))
         .range(from, Math.min(from + PAGE - 1, limite)))

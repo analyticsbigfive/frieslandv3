@@ -11,7 +11,7 @@ export function useCsvExport() {
   /**
    * Export visites to Excel (format compatible Google Sheets)
    */
-  async function exportVisitesToExcel(visites: Visite[]) {
+  async function exportVisitesToExcel(visites: Visite[], nomFichier = 'visites-export.xlsx') {
     const Excel = await chargerExcelJS()
     const wb = new Excel.Workbook()
     const ws = wb.addWorksheet('Visites')
@@ -99,7 +99,7 @@ export function useCsvExport() {
 
     // Generate and download
     const buffer = await wb.xlsx.writeBuffer()
-    downloadFile(buffer, 'visites-export.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    downloadFile(buffer, nomFichier, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
   }
 
   /**

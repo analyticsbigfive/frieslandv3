@@ -338,7 +338,7 @@
 import type { PeriodeValue } from '~/components/PeriodFilter.vue'
 import type { Profile, Visite } from '~/types'
 import type { PerfectStoreResultB } from '~/utils/perfectStore'
-import { plageDePeriode } from '~/utils/periode'
+import { plageDePeriode, libellePlage } from '~/utils/periode'
 import { photosAffichables } from '~/utils/visitePhotos'
 import { catalogueProduits, categoriesProduitsActives, getCategoryDef } from '~/utils/products'
 import { isModernTrade } from '~/utils/canal'
@@ -602,9 +602,12 @@ async function handleExport() {
   try {
     // Toutes les visites de la période filtrée, pas seulement la page affichée.
     const { rows, tronque } = await visitesStore.fetchVisitesForExport()
-    await exportVisitesToExcel(rows)
+    // La période dans le nom et le toast : un fichier du « Mois » en cours
+    // pris le 1er du mois (111 lignes) passait pour un export tronqué.
+    const { debut, fin } = periode.value
+    await exportVisitesToExcel(rows, debut || fin ? `visites-${debut || 'debut'}_${fin || 'fin'}.xlsx` : 'visites-export.xlsx')
     toast.add({
-      title: `${compte(rows.length, 'visite')} ${pluriel(rows.length, 'exportée')}`,
+      title: `${compte(rows.length, 'visite')} ${pluriel(rows.length, 'exportée')} · ${libellePlage({ debut, fin })}`,
       description: tronque ? 'Plafond de 5 000 lignes atteint : réduisez la période pour tout obtenir.' : undefined,
       color: tronque ? 'amber' : 'green',
     })

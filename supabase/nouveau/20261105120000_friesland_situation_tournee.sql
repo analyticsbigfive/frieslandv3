@@ -1,8 +1,11 @@
 -- ============================================================================
 -- 05/11/2026 — Visites hors tournée : les indiquer, sans rien changer au compte
 --
--- NON APPLIQUÉE. À appliquer en production (MCP, apply_migration) seulement
--- avec l'accord de Jean Luc. Ajouts seulement : aucune donnée réécrite.
+-- APPLIQUÉE EN PRODUCTION le 01/12/2026. Contrôle : recap_situation_tournee
+-- ('2026-10-21', '2026-11-05') = 1 449 visites, 71 hors tournée dont 56 sur un
+-- PDV créé sur place (données recalées depuis la mesure du 05/11). Page de 50
+-- visites avec situation_tournee, compte agence Atom : 0,1 s.
+-- Ajouts seulement : aucune donnée réécrite.
 --
 -- Réunion du 05/11 : Friesland voit des merchandisers « enregistrer des PDV qui
 -- ne figurent pas dans les tournées ». Mesure du 21/10 au 05/11 : presque tous
