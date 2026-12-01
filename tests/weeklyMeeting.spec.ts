@@ -6,6 +6,8 @@ import {
   type EntreeRapport, type MembreAgence, type VisiteHebdo,
 } from '../utils/weeklyMeeting'
 import { construirePresentation } from '../utils/weeklyMeetingPptx'
+import { construireCriteres } from '../utils/criteresPerfectStore'
+import { entreeCriteres } from './fixtures/criteresPerfectStore'
 
 const membres: MembreAgence[] = [
   { id: 'a', nom: 'Awa', email: 'awa@x.ci', role: 'merchandiser', is_active: true },
@@ -242,7 +244,10 @@ describe('présentation PowerPoint', () => {
       visites: [visite({ id: '1', resultat: resultat('VIP PERFECT STORE'), situation_tournee: 'prevue' })],
       tournees: [{ user_id: 'a', date_routing: '2026-11-09', nb_pdv: 10, nb_faits: 4 }],
     }))
-    for (const r of [plein, construireRapport(entree({ membres: [] }))]) {
+    const avecCriteres = construireRapport({ ...entree({}), criteres: construireCriteres(entreeCriteres) })
+    expect(plein.criteres).toBeNull()
+    expect(avecCriteres.criteres?.segments.length).toBeGreaterThan(0)
+    for (const r of [plein, construireRapport(entree({ membres: [] })), avecCriteres]) {
       const fichier = await construirePresentation(PptxGenJS as any, r, [], 'South — Abidjan').write({ outputType: 'nodebuffer' }) as Buffer
       // Archive zip (PK) non vide.
       expect(fichier.subarray(0, 2).toString()).toBe('PK')

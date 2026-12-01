@@ -169,6 +169,7 @@ const sommaire = computed(() => {
     { titre: 'Chiffres clés', detail: `${r.chiffres.visites} visites, ${r.chiffres.pdv_visites} points de vente` },
     { titre: 'Routing', detail: `${r.chiffres.tournees} tournées, ${fmtPct(r.chiffres.realisation_pct)} de réalisation` },
     { titre: 'Perfect Store', detail: `${fmtPct(r.chiffres.perfect_store_pct)} atteint, disponibilité ${fmtPct(r.chiffres.dispo_moyenne_pct)}` },
+    ...(r.criteres ? [{ titre: 'Critères du Perfect Store', detail: 'seuils des niveaux, assortiment et éléments exigés par type de point de vente (2 slides)' }] : []),
     { titre: 'Performance par merchandiser', detail: `${r.merchandisers.length} merchandisers` },
     { titre: 'Disponibilité des produits', detail: references ? `${references} références relevées` : 'aucun relevé de produits' },
     { titre: 'Visibilité et concurrence', detail: `${r.visibilite.length} éléments de visibilité, concurrent présent dans ${fmtPct(r.concurrence.presence_pct)} des visites` },

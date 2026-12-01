@@ -9,6 +9,10 @@
 // La bibliothèque est passée en paramètre : chargée à la demande dans le
 // navigateur (utils/chargerPptx.ts), importée directement dans les tests.
 import type PptxGenJS from 'pptxgenjs'
+import {
+  NIVEAUX_CROISSANTS, listeFrancaise, pctCritere, segmentsAssortiment, texteEcart, texteExigences,
+  type CriteresPerfectStore,
+} from './criteresPerfectStore'
 import { evolution, fmtPct, libelleSemaine, numeroSemaine, type Evolution, type RapportHebdo } from './weeklyMeeting'
 
 export interface PhotoSlide {
@@ -285,6 +289,87 @@ function perfectStore(pptx: PptxGenJS, r: RapportHebdo) {
   if (reserves.length) note(slide, reserves.join('\n'), x, 5.4, w, 1.2)
 }
 
+/** Rappel des règles : seuils des niveaux, assortiment et façon dont le niveau est décidé. */
+function criteresNiveaux(pptx: PptxGenJS, c: CriteresPerfectStore) {
+  const slide = pptx.addSlide({ masterName: MAITRE })
+  titre(slide, 'Critères du Perfect Store', 'Les règles en vigueur cette semaine (Paramètres › Standards Perfect Store)')
+
+  const gauche = 6.2
+  sousTitre(slide, 'Seuils des niveaux', MARGE, 1.45, gauche)
+  if (c.niveaux.length) {
+    tableau(slide, [
+      { titre: 'Niveau', largeur: 1.6 },
+      { titre: 'Disponibilité min.', largeur: 1.6, align: 'right' },
+      { titre: 'Visibilité', largeur: 1.2, align: 'right' },
+      { titre: 'Promotion*', largeur: 1.2, align: 'right' },
+    ], c.niveaux.map(n => [
+      { text: n.libelle, bold: true, color: C.encre },
+      { text: pctCritere(n.dispoMin), bold: true },
+      pctCritere(n.visibiliteMin),
+      pctCritere(n.promotionMin),
+    ]), { x: MARGE, y: 1.8, w: gauche }, { taille: 11, hauteurLigne: 0.36 })
+    note(slide, '* Seulement si une promotion s\'applique pendant la visite.', MARGE, 3.66, gauche, 0.3)
+  }
+  else {
+    vide(slide, 'Aucun niveau défini dans les standards.', MARGE, 1.8, gauche, 1.8)
+  }
+
+  if (c.assortiments.length) {
+    sousTitre(slide, `Assortiment (${listeFrancaise(segmentsAssortiment(c)).toLowerCase()})`, MARGE, 4.05, gauche)
+    tableau(slide, [
+      { titre: 'Type', largeur: 1.6 },
+      { titre: 'Grade', largeur: 0.8, align: 'center' },
+      { titre: 'Références présentes min.', largeur: 2.2, align: 'right' },
+      { titre: 'Références phares', largeur: 1.4, align: 'center' },
+    ], c.assortiments.map(a => [
+      a.segment,
+      a.grade,
+      { text: String(a.min_sku_presents), bold: true },
+      a.heros_obligatoires ? 'Obligatoires' : 'Non bloquantes',
+    ]), { x: MARGE, y: 4.4, w: gauche }, { taille: 10, hauteurLigne: 0.3 })
+  }
+
+  const x = MARGE + gauche + 0.45
+  const w = UTILE - gauche - 0.45
+  sousTitre(slide, 'Comment le niveau est décidé', x, 1.45, w)
+  const heros = c.heros.length ? `, dont ${listeFrancaise(c.heros.map(h => h.nom))}` : ''
+  const regles: [string, string][] = [
+    ['Disponibilité. ', 'Chaque référence doit atteindre la quantité minimale du type de point de vente (en MT : quantité et facings). Une seule unité est une présence, pas une disponibilité.'],
+    ['Assortiment. ', c.assortiments.length
+      ? `Nombre minimum de références présentes${heros}. Même exigence à tous les niveaux : sans elle, aucun niveau.`
+      : 'Aucun standard paramétré : ne s\'applique pas.'],
+    ['Visibilité. ', 'Tous les éléments exigés au niveau visé (voir slide suivante). Les éléments facultatifs ne bloquent pas.'],
+    ['Promotion. ', 'Contrôlée seulement si une promotion s\'applique pendant la visite.'],
+    ['Niveau retenu. ', 'Le plus haut dont toutes les conditions sont remplies. En dessous de Basic : non conforme. Un type de point de vente sans seuil de disponibilité ou sans grille de visibilité n\'atteint aucun niveau. Le score global sert au suivi, il ne décide pas du niveau.'],
+  ]
+  slide.addText(regles.flatMap(([gras, texte], i) => [
+    { text: gras, options: { bold: true, color: C.encre, bullet: { type: 'number' as const }, indentLevel: 0 } },
+    { text: texte, options: { color: C.texte, breakLine: i < regles.length - 1 } },
+  ]), { x, y: 1.85, w, h: 4.9, fontFace: POLICE, fontSize: 12, valign: 'top', margin: 0, paraSpaceAfter: 8 })
+}
+
+/** Éléments exigés à chaque niveau, par type de point de vente : Basic en entier, puis ce qui s'ajoute. */
+function criteresVisibilite(pptx: PptxGenJS, c: CriteresPerfectStore) {
+  const slide = pptx.addSlide({ masterName: MAITRE })
+  titre(slide, 'Éléments exigés par niveau', 'Visibilité et promotion, par type de point de vente. Basic en entier, puis ce qui s\'ajoute à chaque niveau')
+  if (!c.segments.length) {
+    vide(slide, 'Aucune grille de visibilité paramétrée.', MARGE, 1.5, UTILE, 4.5)
+    return
+  }
+  const [basic, ...hauts] = NIVEAUX_CROISSANTS
+  const libelle = (cle: string) => c.niveaux.find(n => n.cle === cle)?.libelle ?? cle
+  tableau(slide, [
+    { titre: 'Type de point de vente', largeur: 1.6 },
+    { titre: `${libelle(basic)} : exigés`, largeur: 3.1 },
+    ...hauts.map(h => ({ titre: `${libelle(h)} : en plus`, largeur: 2.5 })),
+  ], c.segments.map(sg => [
+    { text: sg.libelle, bold: true, color: C.encre },
+    texteExigences(sg.exigences[basic]),
+    ...hauts.map(h => texteEcart(sg.ecarts[h])),
+  ]), { x: MARGE, y: 1.45, w: UTILE }, { taille: 9, hauteurLigne: 0.6 })
+  note(slide, 'Éléments facultatifs exclus : ils sont relevés mais ne bloquent jamais le niveau. « Promotion » : contrôlée seulement si une promotion s\'applique pendant la visite.', MARGE, 6.5, UTILE, 0.4)
+}
+
 const LIGNES_MERCH = 14
 const LIGNES_SKU = 12
 
@@ -507,6 +592,10 @@ export function construirePresentation(Pptx: new () => PptxGenJS, r: RapportHebd
   chiffresCles(pptx, r)
   routing(pptx, r)
   perfectStore(pptx, r)
+  if (r.criteres) {
+    criteresNiveaux(pptx, r.criteres)
+    criteresVisibilite(pptx, r.criteres)
+  }
   merchandisers(pptx, r)
   produits(pptx, r)
   visibiliteEtConcurrence(pptx, r)
