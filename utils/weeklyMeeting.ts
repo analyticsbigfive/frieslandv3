@@ -14,6 +14,7 @@
 // Aucune dépendance Nuxt : module couvert par tests/weeklyMeeting.spec.ts.
 import { NIVEAUX_PS, niveauPerfectStore } from './chartPalette'
 import { agregerConcurrents } from './concurrence'
+import type { CriteresPerfectStore } from './criteresPerfectStore'
 import { toIsoJour } from './periode'
 import { releveSku } from './products'
 import { photosAffichables } from './visitePhotos'
@@ -284,6 +285,8 @@ export interface RapportHebdo {
   fermetures: (FermetureHebdo & { declarant: string })[]
   gps_non_valide: number
   photos: PhotoHebdo[]
+  /** Critères Perfect Store en vigueur (slides « Critères ») ; null s'ils n'ont pas pu être lus. */
+  criteres: CriteresPerfectStore | null
 }
 
 // ---- Calcul -----------------------------------------------------------------
@@ -545,6 +548,8 @@ export interface EntreeRapport {
   fermetures: FermetureHebdo[]
   catalogue: CategorieCatalogue[]
   elementsVisibilite: ElementVisibilite[]
+  /** Critères Perfect Store en vigueur, rappelés dans la présentation. */
+  criteres?: CriteresPerfectStore | null
   /** Photos à proposer (2 fois le nombre affiché : certaines ne se chargent pas). */
   maxPhotos?: number
 }
@@ -588,6 +593,7 @@ export function construireRapport(e: EntreeRapport): RapportHebdo {
       .map(f => ({ ...f, declarant: String(parId.get(f.declare_par || '')?.nom || '').trim() || '—' })),
     gps_non_valide: e.visites.filter(v => v.geofence_validated === false).length,
     photos: choisirPhotos(e.visites, auteur, e.maxPhotos ?? 12),
+    criteres: e.criteres ?? null,
   }
 }
 

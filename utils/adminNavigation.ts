@@ -89,6 +89,7 @@ export const ADMIN_DOMAINS: AdminDomain[] = [
       { id: 'perfect-store.zones', label: 'Synthèse par zone', path: '/admin/perfect-store/zones', access: 'perfect-store', aide: 'Les niveaux par territoire et par quartier.' },
       { id: 'perfect-store.agences', label: 'Par agence', path: '/admin/perfect-store/agences', access: 'perfect-store', aide: 'L\'atteinte du Perfect Store par agence de merchandising, sur la période choisie.' },
       { id: 'perfect-store.ecarts', label: 'Écarts au standard', path: '/admin/perfect-store/gaps', access: 'perfect-store', aide: 'Ce qui manque le plus souvent pour atteindre le niveau visé.' },
+      { id: 'perfect-store.criteres', label: 'Critères', title: 'Critères Perfect Store', path: '/admin/perfect-store/criteres', access: 'perfect-store', aide: 'Ce qu\'il faut pour être Basic, Core, VIP ou Flagship : seuils, assortiment et éléments exigés par type de point de vente.' },
     ],
   },
   {

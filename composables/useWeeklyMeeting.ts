@@ -10,6 +10,7 @@ import type { Agence } from '~/utils/agences'
 import { libelleDirection } from '~/utils/agences'
 import { chargerPptxGenJS } from '~/utils/chargerPptx'
 import { fetchAllRows } from '~/utils/fetchAll'
+import type { CriteresPerfectStore } from '~/utils/criteresPerfectStore'
 import { categoriesProduitsActives } from '~/utils/products'
 import { estSituationIndisponible } from '~/utils/situationTournee'
 import {
@@ -43,6 +44,7 @@ export function useWeeklyMeeting() {
   const supabase = useSupabaseClient() as any
   const { charger: chargerCatalogue } = useCatalogueReleve()
   const { fetchElements } = useVisibilityStandards()
+  const { charger: chargerCriteresBase } = useCriteresPerfectStore()
   // Colonne calculée visites.situation_tournee (migration 20261105120000) :
   // demandée une fois, abandonnée si la base ne la connaît pas.
   const situationDisponible = useState('weekly-situation-disponible', () => true)
@@ -149,9 +151,21 @@ export function useWeeklyMeeting() {
     }
   }
 
+  // Critères Perfect Store : lus une fois pour toutes les agences (archive .zip).
+  // Illisibles : la présentation se fait sans les slides « Critères ».
+  let criteresEnCours: Promise<CriteresPerfectStore | null> | null = null
+  function chargerCriteres(): Promise<CriteresPerfectStore | null> {
+    criteresEnCours ??= chargerCriteresBase().catch((err) => {
+      console.warn('Critères Perfect Store illisibles : présentation sans les slides « Critères ».', err?.message ?? err)
+      criteresEnCours = null
+      return null
+    })
+    return criteresEnCours
+  }
+
   async function chargerRapport(agence: Agence, semaine: SemaineHebdo): Promise<RapportHebdo> {
     const precedente = semainePrecedente(semaine)
-    const [membres, elements] = await Promise.all([lireMembres(agence.code), fetchElements(), chargerCatalogue()])
+    const [membres, elements, , criteres] = await Promise.all([lireMembres(agence.code), fetchElements(), chargerCatalogue(), chargerCriteres()])
     const [visites, visitesPrecedentes, tournees, tourneesPrecedentes, fermetures] = membres.length
       ? await Promise.all([
           lireVisites(membres, semaine, true),
@@ -173,6 +187,7 @@ export function useWeeklyMeeting() {
       fermetures,
       catalogue: categoriesProduitsActives().map(c => ({ key: c.key, label: c.label, skus: c.skus.map(s => ({ key: s.key, label: s.label })) })),
       elementsVisibilite: elements.map(e => ({ code: e.code, nom: e.nom, emplacement: e.emplacement, pilier: e.pilier })),
+      criteres,
     })
   }
 
