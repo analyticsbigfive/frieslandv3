@@ -27,25 +27,44 @@ describe('regleDistributeur', () => {
     expect(r.obligatoire).toBe(true)
   })
 
-  it('compte sans routing : locaux + nationaux, choisi d\'office seulement s\'il est seul, jamais un national', () => {
-    const r = regleDistributeur({ routing: [], locaux, nationaux })
+  it('compte sans routing, PDV MT : locaux + nationaux, choisi d\'office seulement s\'il est seul, jamais un national', () => {
+    const r = regleDistributeur({ routing: [], locaux, nationaux, canalMt: true })
     expect(r.origine).toBe('referentiel')
     expect(r.options.map(o => o.label)).toEqual(['SIDECOM', 'PRODISMA', 'ADIALEA RCI · national', 'DISTRI NATIONAL · national'])
     // Deux distributeurs dans la zone : l'agent choisit.
     expect(r.choixOffice).toBe('')
     expect(r.obligatoire).toBe(true)
 
-    const seul = regleDistributeur({ routing: [], locaux: [locaux[0]!], nationaux })
+    const seul = regleDistributeur({ routing: [], locaux: [locaux[0]!], nationaux, canalMt: true })
     expect(seul.choixOffice).toBe('SIDECOM')
 
-    const sansLocal = regleDistributeur({ routing: [], locaux: [], nationaux })
+    const sansLocal = regleDistributeur({ routing: [], locaux: [], nationaux, canalMt: true })
     expect(sansLocal.choixOffice).toBe('')
     expect(sansLocal.options.map(o => o.value)).toEqual(['ADIALEA RCI', 'DISTRI NATIONAL'])
     expect(sansLocal.obligatoire).toBe(true)
   })
 
+  it('PDV General Trade : aucun distributeur national proposé', () => {
+    const r = regleDistributeur({ routing: [], locaux, nationaux })
+    expect(r.options.map(o => o.value)).toEqual(['SIDECOM', 'PRODISMA'])
+    const gt = regleDistributeur({ routing: [], locaux, nationaux, canalMt: false })
+    expect(gt.options.map(o => o.value)).not.toContain('ADIALEA RCI')
+  })
+
+  it('territoire du PDV sans distributeur : repli sur les territoires du profil (cas Gagnoa)', () => {
+    const profil = [{ name: 'RIDACOM', national: false }, { name: 'SOCOCE INTERIEUR', national: false }, { name: 'SOMALI-CI', national: false }]
+    const r = regleDistributeur({ routing: [], locaux: [], nationaux, locauxProfil: profil })
+    expect(r.options.map(o => o.value)).toEqual(['RIDACOM', 'SOCOCE INTERIEUR', 'SOMALI-CI'])
+    expect(r.choixOffice).toBe('')
+    expect(r.obligatoire).toBe(true)
+    // Les locaux du PDV priment sur ceux du profil.
+    const avecLocaux = regleDistributeur({ routing: [], locaux: [locaux[0]!], nationaux, locauxProfil: profil })
+    expect(avecLocaux.options.map(o => o.value)).toEqual(['SIDECOM'])
+    expect(avecLocaux.choixOffice).toBe('SIDECOM')
+  })
+
   it('hors ligne, routing pas chargé : rien de choisi d\'office', () => {
-    const r = regleDistributeur({ routing: null, locaux, nationaux })
+    const r = regleDistributeur({ routing: null, locaux, nationaux, canalMt: true })
     expect(r.origine).toBe('referentiel')
     expect(r.choixOffice).toBe('')
     expect(r.options.length).toBe(4)
