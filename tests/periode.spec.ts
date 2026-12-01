@@ -31,6 +31,16 @@ describe('plageDePeriode', () => {
     expect(plage).toEqual({ debut: '2028-02-01', fin: '2028-02-29' })
   })
 
+  it('mois_precedent : mois calendaire précédent complet', () => {
+    const plage = plageDePeriode('mois_precedent', new Date(2026, 11, 1))
+    expect(plage).toEqual({ debut: '2026-11-01', fin: '2026-11-30' })
+  })
+
+  it('mois_precedent : en janvier, décembre de l’année précédente', () => {
+    const plage = plageDePeriode('mois_precedent', new Date(2027, 0, 31))
+    expect(plage).toEqual({ debut: '2026-12-01', fin: '2026-12-31' })
+  })
+
   it('30j : 30 jours glissants, référence incluse', () => {
     const plage = plageDePeriode('30j', new Date(2026, 8, 1))
     expect(plage).toEqual({ debut: '2026-08-03', fin: '2026-09-01' })
