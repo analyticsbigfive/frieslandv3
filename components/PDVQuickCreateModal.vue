@@ -326,8 +326,8 @@ const zoneDepuisRouting = ref(false)
 
 // Géo Système B : zone = territoire (name), quartier = quartier.nom. L'area est
 // résolue depuis le quartier choisi (quartier -> zone_id -> zone.code) ; le
-// distributeur découle de cette area (zone_distributeur), repli territoire ;
-// les nationaux sont toujours proposés.
+// distributeur découle de cette area (zone_distributeur), repli territoire,
+// puis territoires du profil ; les nationaux seulement pour un PDV MT.
 const { distributeurs, territories, areas, quartiers, territoireDistributeurs, zoneDistributeurs, territoireAliases, posTypes, fetchReferentiels } = useReferentiels()
 
 // Territoire résolu sans tenir compte de la casse (« KOUMASSI » ↔ « koumassi »)
@@ -384,13 +384,30 @@ const areaDistributors = computed(() => {
 const scopedDistributors = computed(() =>
   areaDistributors.value.length ? areaDistributors.value : territoryDistributors.value
 )
+// Repli quand le territoire du PDV n'a aucun distributeur (ex. territoire
+// legacy GAG « Gagnoa ») : ceux de tous les territoires du profil.
+const profilDistributors = computed(() => {
+  const codes = new Set((authStore.profile?.territoires_assignes || [])
+    .map(t => codeTerritoireDuNom(t, territories.value, territoireAliases.value))
+    .filter(Boolean))
+  if (!codes.size) return []
+  const linked = new Set(
+    territoireDistributeurs.value
+      .filter(td => codes.has(td.territory_code))
+      .map(td => td.distributor_name)
+  )
+  return distributeurs.value.filter(d => linked.has(d.name) && !d.national)
+})
 // Règle du distributeur (utils/distributeurCreation.ts) : ceux du routing du
-// compte, sinon ceux du territoire + nationaux — jamais un national d'office
-// (ADIALEA RCI pré-rempli : 138 boutiques chez le mauvais distributeur).
+// compte, sinon ceux du territoire (+ nationaux pour un PDV MT) — jamais un
+// national d'office (ADIALEA RCI pré-rempli : 138 boutiques chez le mauvais
+// distributeur), jamais un national pour un PDV General Trade.
 const choixDistributeur = computed(() => regleDistributeur({
   routing: routing.value,
   locaux: scopedDistributors.value,
   nationaux: nationalDistributors.value,
+  canalMt: isModernTrade(derivedCanal.value),
+  locauxProfil: profilDistributors.value,
 }))
 const distributorOptions = computed(() => {
   const { origine, options } = choixDistributeur.value

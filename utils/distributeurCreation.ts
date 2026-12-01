@@ -8,9 +8,13 @@
 // distributeur. Règle (05/11) :
 //   - compte avec routing : seulement ses distributeurs du routing, champ
 //     obligatoire ; un seul → choisi d'office ; plusieurs → aucun par défaut ;
-//   - compte sans routing : distributeurs du territoire + nationaux ; choisi
-//     d'office seulement s'il est le seul de la zone (Cocody : PLAISIR BACHUSS
-//     et PRODISMA → l'agent choisit), jamais un national ;
+//   - compte sans routing : distributeurs du territoire ; choisi d'office
+//     seulement s'il est le seul de la zone (Cocody : PLAISIR BACHUSS et
+//     PRODISMA → l'agent choisit), jamais un national ;
+//   - nationaux (Modern Trade) proposés seulement pour un PDV MT (01/12 :
+//     un PDV General Trade de Gagnoa ne se voyait proposer que des nationaux) ;
+//   - territoire du PDV sans distributeur : repli sur ceux des territoires du
+//     profil (territoire legacy GAG « Gagnoa » sans distributeur rattaché) ;
 //   - hors ligne, routing pas encore chargé : rien de choisi d'office.
 import { codeTerritoireDuNom, resoudreTerritoirePdv, type AreaRef, type QuartierRef, type TerritoireAlias, type TerritoireRef } from './territoires'
 
@@ -56,11 +60,15 @@ export function distributeursDuRouting(routing: LigneRoutingMerch[] | null): str
  * @param routing lignes du routing du compte ; null = pas encore chargé (hors ligne).
  * @param locaux distributeurs du territoire ou de l'area du PDV (non nationaux).
  * @param nationaux distributeurs nationaux.
+ * @param canalMt PDV Modern Trade : seuls ceux-là se voient proposer les nationaux.
+ * @param locauxProfil distributeurs des territoires du profil, repli quand `locaux` est vide.
  */
 export function regleDistributeur(opts: {
   routing: LigneRoutingMerch[] | null
   locaux: DistributeurRef[]
   nationaux: DistributeurRef[]
+  canalMt?: boolean
+  locauxProfil?: DistributeurRef[]
 }): ChoixDistributeur {
   const duRouting = distributeursDuRouting(opts.routing)
   if (duRouting.length) {
@@ -73,16 +81,17 @@ export function regleDistributeur(opts: {
     }
   }
 
+  const locaux = (opts.locaux.length ? opts.locaux : opts.locauxProfil || []).filter(d => !d.national)
   const options: OptionDistributeur[] = []
   const vus = new Set<string>()
-  for (const d of [...opts.locaux, ...opts.nationaux]) {
+  for (const d of [...locaux, ...(opts.canalMt ? opts.nationaux : [])]) {
     if (!d.name || vus.has(d.name)) continue
     vus.add(d.name)
     options.push({ value: d.name, label: d.national ? `${d.name} · national` : d.name })
   }
   // Choisi d'office seulement s'il est le seul de la zone (règle de la 1.0.20) :
   // avec plusieurs, prendre le premier mettait la boutique chez le mauvais.
-  const locauxUniques = [...new Set(opts.locaux.filter(d => d.name && !d.national).map(d => d.name))]
+  const locauxUniques = [...new Set(locaux.filter(d => d.name).map(d => d.name))]
   const seulLocal = locauxUniques.length === 1 ? locauxUniques[0]! : ''
   return {
     origine: 'referentiel',
