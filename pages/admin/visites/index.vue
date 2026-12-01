@@ -72,7 +72,7 @@
       <template #actions>
         <UButton v-if="peutGererAgences" size="sm" color="gray" variant="ghost" icon="i-heroicons-building-office-2" :to="{ path: '/admin/referentiels', query: { liste: 'agence' } }">Gérer les agences</UButton>
         <UButton size="sm" color="gray" variant="ghost" icon="i-heroicons-arrow-path" :loading="visitesStore.loading" @click="filterVisites">Actualiser</UButton>
-        <UButton size="sm" variant="outline" icon="i-heroicons-arrow-down-tray" @click="handleExport">Exporter</UButton>
+        <UButton size="sm" variant="outline" icon="i-heroicons-arrow-down-tray" :loading="exportEtape !== null" :disabled="exportEtape !== null" @click="handleExport">{{ libelleExport }}</UButton>
       </template>
     </AdminListToolbar>
 
@@ -598,10 +598,30 @@ async function handleDelete(visite: Visite) {
   }
 }
 
+// Export : lecture par tranches de 1000 puis génération du fichier, plusieurs
+// secondes sur un mois complet. Le bouton montre où on en est et ne peut pas
+// être relancé pendant ce temps (un second clic doublait le téléchargement).
+const exportEtape = ref<null | 'lecture' | 'fichier'>(null)
+const exportLues = ref(0)
+const libelleExport = computed(() => {
+  if (exportEtape.value === 'fichier') return 'Création du fichier…'
+  if (exportEtape.value === 'lecture') {
+    const total = Math.min(visitesStore.total || 0, 5000)
+    return total > 0
+      ? `Export… ${exportLues.value.toLocaleString('fr-FR')} / ${total.toLocaleString('fr-FR')}`
+      : 'Export…'
+  }
+  return 'Exporter'
+})
+
 async function handleExport() {
+  if (exportEtape.value) return
+  exportEtape.value = 'lecture'
+  exportLues.value = 0
   try {
     // Toutes les visites de la période filtrée, pas seulement la page affichée.
-    const { rows, tronque } = await visitesStore.fetchVisitesForExport()
+    const { rows, tronque } = await visitesStore.fetchVisitesForExport(5000, (lues) => { exportLues.value = lues })
+    exportEtape.value = 'fichier'
     // La période dans le nom et le toast : un fichier du « Mois » en cours
     // pris le 1er du mois (111 lignes) passait pour un export tronqué.
     const { debut, fin } = periode.value
@@ -615,6 +635,9 @@ async function handleExport() {
   catch (err) {
     console.error('Export des visites impossible', err)
     toast.add({ title: 'Export impossible', description: messageUtilisateur(err), color: 'red' })
+  }
+  finally {
+    exportEtape.value = null
   }
 }
 
