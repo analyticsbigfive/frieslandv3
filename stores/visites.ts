@@ -146,7 +146,7 @@ export const useVisitesStore = defineStore('visites', () => {
    * (utils/fetchAll.ts), un simple .limit(5000) en rendait 1000 sans le dire.
    * Une ligne de plus que la limite est lue pour savoir si le fichier est tronqué.
    */
-  async function fetchVisitesForExport(limite = 5000): Promise<{ rows: Visite[]; tronque: boolean }> {
+  async function fetchVisitesForExport(limite = 5000, onProgression?: (lues: number) => void): Promise<{ rows: Visite[]; tronque: boolean }> {
     const PAGE = 1000
     const rows: Visite[] = []
     for (let from = 0; from <= limite; from += PAGE) {
@@ -160,6 +160,7 @@ export const useVisitesStore = defineStore('visites', () => {
         .range(from, Math.min(from + PAGE - 1, limite)))
       if (error) throw error
       rows.push(...((data || []) as Visite[]))
+      onProgression?.(Math.min(rows.length, limite))
       if (!data || data.length < PAGE) break
     }
     return { rows: rows.slice(0, limite), tronque: rows.length > limite }
