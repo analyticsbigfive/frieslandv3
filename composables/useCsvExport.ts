@@ -19,6 +19,8 @@ export function useCsvExport() {
     // Colonnes produits depuis le catalogue (Paramètres › Produits du
     // formulaire), produits retirés compris pour l'historique : par catégorie,
     // présence, statut et quantité de chaque SKU, prix respectés.
+    const ouiNon = (v: unknown) => (v ? 'Oui' : 'Non')
+
     const categories = catalogueProduits()
     const colonnesProduits: Partial<ExcelJS.Column>[] = categories.flatMap(cat => [
       { header: `${cat.label} Présent?`, key: `${cat.key}__present`, width: 15 },
@@ -32,18 +34,19 @@ export function useCsvExport() {
       const ligne: Record<string, string | number> = {}
       for (const cat of categories) {
         const bloc = d?.produits?.[cat.key]
-        ligne[`${cat.key}__present`] = bloc?.present ? 'TRUE' : 'FALSE'
+        ligne[`${cat.key}__present`] = ouiNon(bloc?.present)
         for (const sku of getSkus(cat.key, { inclureInactifs: true })) {
           ligne[`${cat.key}__${sku.key}`] = bloc?.[sku.key] || ''
           const q = skuQuantity(bloc, sku.key)
           ligne[`${cat.key}__${sku.key}__qte`] = q ?? ''
         }
-        ligne[`${cat.key}__prix`] = bloc?.prix_respectes ? 'TRUE' : 'FALSE'
+        ligne[`${cat.key}__prix`] = ouiNon(bloc?.prix_respectes)
       }
       return ligne
     }
 
-    // Headers matching original Google Sheets format
+    // Colonnes du format Google Sheets d'origine ; les cases à cocher sortent
+    // en « Oui » / « Non » (et non plus TRUE / FALSE), comme les autres exports.
     ws.columns = [
       { header: 'Visite ID', key: 'visite_id', width: 15 },
       { header: 'PDV', key: 'pdv_id', width: 15 },
@@ -79,21 +82,21 @@ export function useCsvExport() {
         commercial: v.commercial,
         email: v.email,
         ...valeursProduits(d),
-        concurrence: d?.concurrence?.presence_concurrents ? 'TRUE' : 'FALSE',
-        visib_ext: d?.visibilite?.exterieure?.presence_visibilite ? 'TRUE' : 'FALSE',
-        visib_int: d?.visibilite?.interieure?.presence_visibilite ? 'TRUE' : 'FALSE',
-        promo_applicable: d?.visibilite?.promotion_applicable ? 'TRUE' : 'FALSE',
+        concurrence: ouiNon(d?.concurrence?.presence_concurrents),
+        visib_ext: ouiNon(d?.visibilite?.exterieure?.presence_visibilite),
+        visib_int: ouiNon(d?.visibilite?.interieure?.presence_visibilite),
+        promo_applicable: ouiNon(d?.visibilite?.promotion_applicable),
         visib_standards: Object.entries(d?.visibilite?.standards || {})
           .filter(([, observed]) => observed)
           .map(([code]) => code)
           .join(', '),
-        act_ref: d?.actions?.referencement_produits ? 'TRUE' : 'FALSE',
-        act_promo: d?.actions?.execution_activites_promotionnelles ? 'TRUE' : 'FALSE',
-        act_prosp: d?.actions?.prospection_pdv ? 'TRUE' : 'FALSE',
-        act_fifo: d?.actions?.verification_fifo ? 'TRUE' : 'FALSE',
-        act_rang: d?.actions?.rangement_produits ? 'TRUE' : 'FALSE',
-        act_aff: d?.actions?.pose_affiches ? 'TRUE' : 'FALSE',
-        act_mat: d?.actions?.pose_materiel_visibilite ? 'TRUE' : 'FALSE',
+        act_ref: ouiNon(d?.actions?.referencement_produits),
+        act_promo: ouiNon(d?.actions?.execution_activites_promotionnelles),
+        act_prosp: ouiNon(d?.actions?.prospection_pdv),
+        act_fifo: ouiNon(d?.actions?.verification_fifo),
+        act_rang: ouiNon(d?.actions?.rangement_produits),
+        act_aff: ouiNon(d?.actions?.pose_affiches),
+        act_mat: ouiNon(d?.actions?.pose_materiel_visibilite),
       })
     }
 
