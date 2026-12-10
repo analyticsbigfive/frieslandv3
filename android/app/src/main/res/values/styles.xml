@@ -15,6 +15,10 @@
         <!-- Bord à bord (targetSdk 36) : visible derrière la barre de statut (rouge) et
              la barre de navigation une fois les marges appliquées par Capacitor. -->
         <item name="android:windowBackground">@drawable/edge_to_edge_background</item>
+        <!-- Icônes claires (heure, batterie) sur l'en-tête rouge, jour et nuit.
+             Remplace StatusBar.setStyle(Dark) : le plugin status-bar utilisait
+             setStatusBarColor, obsolète depuis Android 15 (Play Console). -->
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
 

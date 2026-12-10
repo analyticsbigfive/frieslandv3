@@ -19,6 +19,9 @@ Application mobile **1.0.24** (versionCode 27), à construire depuis `main` au 1
   - Sans réseau, la photo est gardée sur l'appareil et envoyée à la synchronisation : la visite n'est pas bloquée.
   - « Reprendre la visite précédente » ne recopie pas l'ancienne photo d'un concurrent.
   - La catégorie alimente la colonne « Famille » de la page Concurrence de l'admin.
+- **Barre de statut sans API obsolète (Android 15).** La Play Console signalait sur la 1.0.23 que l'app utilisait des API d'affichage bord à bord devenues obsolètes. Ces appels venaient du plugin `@capacitor/status-bar` (`getStatusBarColor` et `setStatusBarColor` à chaque démarrage). Le plugin est retiré. Les icônes claires sur l'en-tête rouge sont maintenant réglées par le thème Android (`android:windowLightStatusBar`). Rien ne change à l'écran.
+  - Les seuls appels obsolètes encore présents dans l'APK sont dans des bibliothèques Google (`androidx.activity` EdgeToEdge et `core-splashscreen`). Ils ne s'exécutent que sur des versions d'Android plus anciennes, et le projet ne peut pas les modifier.
+  - Le second avertissement, « l'affichage bord à bord ne sera peut-être pas disponible pour tous les utilisateurs », ne demande rien : l'app gère déjà le bord à bord sous Android 15 et plus (`adjustMarginsForEdgeToEdge: 'force'`, depuis la 1.0.2). Appeler `EdgeToEdge.enable()` l'étendrait aux appareils plus anciens, sans les avoir testés.
 
 Le reste est identique à la 1.0.22.
 
@@ -44,6 +47,11 @@ Version 1.0.24
 > Bonjour à tous, la version 1.0.24 de l'application arrive sur le Play Store. Mettez-la à jour depuis le Play Store, sans désinstaller.
 > – À l'étape « Actions », un nouveau bloc « Déploiement » : indiquez avec + et – ce que vous avez posé (Maison BR, Grand ou Mini Hanger, wobblers, nappe, parasol, emplacement secondaire), les affiches, le branding et les cartons commandés. Laissez 0 si vous n'avez rien posé.
 > – À l'étape « Concurrence », pour chaque autre concurrent signalé, la photo et la catégorie (EVAP, IMP, SCM ou UHT) sont maintenant obligatoires. Sans réseau, la photo part plus tard toute seule.
+
+## À vérifier sur un appareil
+
+- **Barre de statut :** l'heure et les icônes restent blanches sur l'en-tête rouge, en mode clair comme en mode sombre.
+- **Concurrence :** un autre concurrent sans photo ou sans catégorie bloque l'étape. Sans réseau, la photo est acceptée et part à la synchronisation.
 
 ## Diffusion
 
