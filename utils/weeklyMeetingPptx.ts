@@ -13,7 +13,8 @@ import {
   NIVEAUX_CROISSANTS, listeFrancaise, pctCritere, segmentsAssortiment, texteEcart, texteExigences,
   type CriteresPerfectStore,
 } from './criteresPerfectStore'
-import { evolution, fmtPct, libelleSemaine, numeroSemaine, type Evolution, type RapportHebdo } from './weeklyMeeting'
+import { ELEMENTS_POSE } from './deploiement'
+import { CIBLE_MIX_PREMIUM, evolution, fmtPct, libelleSemaine, numeroSemaine, type Evolution, type RapportHebdo } from './weeklyMeeting'
 
 export interface PhotoSlide {
   /** Data URL (image/jpeg;base64). */
@@ -281,12 +282,140 @@ function perfectStore(pptx: PptxGenJS, r: RapportHebdo) {
     ['Disponibilité en rayon', { text: fmtPct(c.dispo_moyenne_pct), bold: true }, fmtPct(a.dispo_moyenne_pct), evo(c.dispo_moyenne_pct, a.dispo_moyenne_pct)],
     ['Visibilité', { text: fmtPct(c.visibilite_moyenne_pct), bold: true }, fmtPct(a.visibilite_moyenne_pct), evo(c.visibilite_moyenne_pct, a.visibilite_moyenne_pct)],
     ['Score global', { text: fmtPct(c.score_moyen_pct), bold: true }, fmtPct(a.score_moyen_pct), evo(c.score_moyen_pct, a.score_moyen_pct)],
-  ], { x, y: 3.5, w }, { hauteurLigne: 0.4 })
+    [`Mix premium (cible ${CIBLE_MIX_PREMIUM} %)`, { text: fmtPct(c.mix_premium_pct), bold: true, color: pctCouleur(c.mix_premium_pct, CIBLE_MIX_PREMIUM, CIBLE_MIX_PREMIUM / 2) }, fmtPct(a.mix_premium_pct), evo(c.mix_premium_pct, a.mix_premium_pct)],
+    ['Perfect Store par visite', { text: fmtPct(psVisites(c)), bold: true }, fmtPct(psVisites(a)), evo(psVisites(c), psVisites(a))],
+  ], { x, y: 3.5, w }, { hauteurLigne: 0.38 })
   const reserves = [
     c.pdv_sans_seuil ? `${entier(c.pdv_sans_seuil)} PDV sans seuil de disponibilité : niveau impossible à calculer.` : '',
     c.visites_sans_releve ? `${entier(c.visites_sans_releve)} visites sans relevé (ni produits ni visibilité) : hors du calcul.` : '',
   ].filter(Boolean)
-  if (reserves.length) note(slide, reserves.join('\n'), x, 5.4, w, 1.2)
+  reserves.unshift(`Mix premium : Core, VIP et Flagship parmi les PDV au standard. Par visite : ${entier(c.visites_perfect_store)} visites au standard sur ${entier(c.visites_scorees)} scorées, compté comme le rapport de l'agence (un PDV visité deux fois compte deux fois).`)
+  note(slide, reserves.join('\n'), x, 5.85, w, 1.1)
+}
+
+const psVisites = (c: RapportHebdo['chiffres']) => (c.visites_scorees ? Math.round((1000 * c.visites_perfect_store) / c.visites_scorees) / 10 : null)
+
+/** Visites et PDV par type de point de vente, face à l'objectif de la grille de quotas. */
+function typesPdv(pptx: PptxGenJS, r: RapportHebdo) {
+  const slide = pptx.addSlide({ masterName: MAITRE })
+  const o = r.objectif_grille
+  titre(slide, 'Réalisation par type de point de vente', o
+    ? `Objectif de la grille de quotas : ${entier(o.total)} PDV sur ${entier(o.jours_merchandiser)} jours-merchandiser (${o.merchandisers} merchandisers en tournée quota)`
+    : 'Pas de tournée quota cette semaine : pas d\'objectif par type')
+  if (!r.par_type.some(l => l.visites > 0) && !o) {
+    vide(slide, 'Aucune visite sur la semaine.', MARGE, 1.6, UTILE, 2)
+    return
+  }
+  const gauche = 7.4
+  const total = r.par_type.reduce((t, l) => ({ visites: t.visites + l.visites, pdv: t.pdv + l.pdv_visites, ps: t.ps + l.pdv_perfect_store }), { visites: 0, pdv: 0, ps: 0 })
+  tableau(slide, [
+    { titre: 'Type de PDV', largeur: 2.2 },
+    { titre: 'Visites', largeur: 1, align: 'right' },
+    { titre: 'PDV visités', largeur: 1.1, align: 'right' },
+    { titre: 'Objectif', largeur: 1, align: 'right' },
+    { titre: 'Réalisation', largeur: 1.1, align: 'right' },
+    { titre: 'Au standard', largeur: 1.1, align: 'right' },
+  ], [
+    ...r.par_type.map(l => [
+      { text: l.canal, bold: true, color: C.encre },
+      entier(l.visites),
+      entier(l.pdv_visites),
+      l.objectif === null ? '—' : entier(l.objectif),
+      { text: fmtPct(l.realisation_pct), color: pctCouleur(l.realisation_pct) },
+      entier(l.pdv_perfect_store),
+    ] as Cellule[]),
+    [
+      { text: 'Total', bold: true, color: C.encre },
+      { text: entier(total.visites), bold: true },
+      { text: entier(total.pdv), bold: true },
+      { text: o ? entier(o.total) : '—', bold: true },
+      { text: fmtPct(o?.total ? Math.round((1000 * r.par_type.filter(l => l.objectif !== null).reduce((n, l) => n + l.pdv_visites, 0)) / o.total) / 10 : null), bold: true },
+      { text: entier(total.ps), bold: true },
+    ],
+  ], { x: MARGE, y: 1.45, w: gauche }, { hauteurLigne: 0.4 })
+  const x = MARGE + gauche + 0.4
+  const w = UTILE - gauche - 0.4
+  sousTitre(slide, 'Lecture', x, 1.45, w)
+  note(slide, [
+    'Réalisation : points de vente distincts visités sur l\'objectif de la grille (Routing › Quotas), pour les jours où le merchandiser avait une tournée quota.',
+    'Le rapport de l\'agence compte des visites (« PDV touchés ») et vise 30 PDV par jour ; la grille de l\'application en demande 20 du lundi au jeudi, 15 le vendredi et 10 le samedi.',
+    'Table top est compté avec Aboki & Kiosque, comme dans la grille.',
+  ].join('\n\n'), x, 1.85, w, 4.5)
+}
+
+/** Poses, affiches, branding et cartons : saisis dans l'app (1.0.22) ou importés du fichier de l'agence. */
+function deploiement(pptx: PptxGenJS, r: RapportHebdo) {
+  const slide = pptx.addSlide({ masterName: MAITRE })
+  const d = r.deploiement
+  titre(slide, 'Déploiement', 'Matériel posé, affiches, branding et cartons commandés pendant les visites')
+  if (!d.visites_renseignees) {
+    vide(slide, 'Aucun déploiement déclaré sur la semaine. La saisie se fait dans l\'étape « Actions » de la visite (app 1.0.22).', MARGE, 1.6, UTILE, 2)
+    return
+  }
+  const pdv = r.chiffres.pdv_visites
+  tuiles(pptx, slide, [
+    { libelle: 'Poses', valeur: entier(d.poses) },
+    { libelle: 'Affiches posées', valeur: entier(d.affiches) },
+    { libelle: 'Branding', valeur: entier(d.branding) },
+    { libelle: 'Cartons commandés', valeur: entier(d.cartons), detail: pdv ? `${String(Math.round((100 * d.cartons) / pdv) / 100).replace('.', ',')} par PDV visité` : undefined },
+  ], 1.45)
+  const gauche = 4.6
+  sousTitre(slide, 'Poses par élément', MARGE, 3.15, gauche)
+  const detail = ELEMENTS_POSE.reduce((n, e) => n + d.par_element[e.cle], 0)
+  tableau(slide, [{ titre: 'Élément', largeur: 2.8 }, { titre: 'Posés', largeur: 1, align: 'right' }], [
+    ...ELEMENTS_POSE.map(e => [e.libelle, entier(d.par_element[e.cle])] as Cellule[]),
+    ...(d.poses > detail ? [[{ text: 'Sans détail (import)', color: C.discret }, { text: entier(d.poses - detail), color: C.discret }] as Cellule[]] : []),
+  ], { x: MARGE, y: 3.5, w: gauche }, { hauteurLigne: 0.32 })
+  const x = MARGE + gauche + 0.4
+  const w = UTILE - gauche - 0.4
+  sousTitre(slide, 'Par merchandiser', x, 3.15, w)
+  const lignes = r.merchandisers.filter(m => m.poses || m.affiches || m.branding || m.cartons)
+    .sort((a, b) => b.poses - a.poses || b.cartons - a.cartons).slice(0, 9)
+  tableau(slide, [
+    { titre: 'Merchandiser', largeur: 2.8 },
+    { titre: 'Poses', largeur: 0.9, align: 'right' },
+    { titre: 'Affiches', largeur: 0.9, align: 'right' },
+    { titre: 'Branding', largeur: 0.9, align: 'right' },
+    { titre: 'Cartons', largeur: 0.9, align: 'right' },
+  ], lignes.map(m => [{ text: couper(m.nom, 30), bold: true, color: C.encre }, entier(m.poses), entier(m.affiches), entier(m.branding), entier(m.cartons)]), { x, y: 3.5, w }, { hauteurLigne: 0.32 })
+  if (d.visites_importees) note(slide, `${entier(d.visites_importees)} visites importées du fichier de l'agence : totaux par visite, sans le détail par élément.`, MARGE, 6.6, UTILE, 0.3)
+}
+
+const LIGNES_SSF = 14
+
+/** Suivi par SSF : visites, PDV, Perfect Store et déploiement des jours passés avec chaque SSF. */
+function suiviSsf(pptx: PptxGenJS, r: RapportHebdo) {
+  if (!r.ssf.length) return
+  const pages = Math.ceil(r.ssf.length / LIGNES_SSF)
+  const horsRef = r.ssf.filter(l => l.hors_referentiel).length
+  for (let p = 0; p < pages; p++) {
+    const slide = pptx.addSlide({ masterName: MAITRE })
+    titre(slide, `Suivi par SSF${pages > 1 ? ` (${p + 1}/${pages})` : ''}`, 'SSF indiqué dans la visite, classé par nombre de visites')
+    tableau(slide, [
+      { titre: 'SSF', largeur: 2.4 },
+      { titre: 'Distributeur', largeur: 1.7 },
+      { titre: 'Merchandiser(s)', largeur: 2.6 },
+      { titre: 'Visites', largeur: 0.8, align: 'right' },
+      { titre: 'PDV', largeur: 0.7, align: 'right' },
+      { titre: 'Au standard', largeur: 1, align: 'right' },
+      { titre: 'Poses', largeur: 0.7, align: 'right' },
+      { titre: 'Affiches', largeur: 0.8, align: 'right' },
+      { titre: 'Branding', largeur: 0.8, align: 'right' },
+      { titre: 'Cartons', largeur: 0.8, align: 'right' },
+    ], r.ssf.slice(p * LIGNES_SSF, (p + 1) * LIGNES_SSF).map(l => [
+      { text: couper(`${l.nom}${l.hors_referentiel ? ' *' : ''}`, 28), bold: true, color: l.cle === 'sans' ? C.alerte : C.encre },
+      couper(l.distributeur || '—', 20),
+      couper(l.merchandisers.join(', ') || '—', 32),
+      entier(l.visites),
+      entier(l.pdv_visites),
+      entier(l.pdv_perfect_store),
+      entier(l.poses),
+      entier(l.affiches),
+      entier(l.branding),
+      entier(l.cartons),
+    ]), { x: MARGE, y: 1.45, w: UTILE }, { hauteurLigne: 0.34 })
+    if (horsRef && p === pages - 1) note(slide, `* ${horsRef} nom(s) saisi(s) hors du référentiel SSF : à rattacher dans Référentiels › Distribution › SSF.`, MARGE, 6.6, UTILE, 0.3)
+  }
 }
 
 /** Rappel des règles : seuils des niveaux, assortiment et façon dont le niveau est décidé. */
@@ -591,12 +720,15 @@ export function construirePresentation(Pptx: new () => PptxGenJS, r: RapportHebd
   couverture(pptx, r, direction)
   chiffresCles(pptx, r)
   routing(pptx, r)
+  typesPdv(pptx, r)
   perfectStore(pptx, r)
   if (r.criteres) {
     criteresNiveaux(pptx, r.criteres)
     criteresVisibilite(pptx, r.criteres)
   }
   merchandisers(pptx, r)
+  deploiement(pptx, r)
+  suiviSsf(pptx, r)
   produits(pptx, r)
   visibiliteEtConcurrence(pptx, r)
   alertes(pptx, r)

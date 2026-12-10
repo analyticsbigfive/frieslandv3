@@ -68,6 +68,39 @@
         </ol>
       </section>
 
+      <section class="admin-surface overflow-hidden" aria-labelledby="types-heading">
+        <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
+          <h2 id="types-heading" class="text-lg font-semibold text-slate-900 dark:text-white">Réalisation par type de point de vente</h2>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            PDV distincts visités face à l'objectif de la grille de quotas<template v-if="rapport.objectif_grille"> ({{ rapport.objectif_grille.jours_merchandiser }} jours-merchandiser en tournée quota)</template>.
+          </p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th class="text-right">Visites</th>
+                <th class="text-right">PDV visités</th>
+                <th class="text-right">Objectif</th>
+                <th class="text-right">Réalisation</th>
+                <th class="text-right">Au standard</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="l in rapport.par_type" :key="l.canal">
+                <td class="font-semibold text-slate-900 dark:text-white">{{ l.canal }}</td>
+                <td class="text-right tabular-nums">{{ l.visites }}</td>
+                <td class="text-right tabular-nums">{{ l.pdv_visites }}</td>
+                <td class="text-right tabular-nums">{{ l.objectif ?? '—' }}</td>
+                <td class="text-right tabular-nums">{{ fmtPct(l.realisation_pct) }}</td>
+                <td class="text-right tabular-nums">{{ l.pdv_perfect_store }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="admin-surface overflow-hidden" aria-labelledby="merch-heading">
         <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
           <h2 id="merch-heading" class="text-lg font-semibold text-slate-900 dark:text-white">Performance par merchandiser</h2>
@@ -127,7 +160,7 @@
 import type { Agence } from '~/utils/agences'
 import { messageUtilisateur } from '~/utils/supabaseErrors'
 import {
-  derniereSemaineEcoulee, evolution, fmtPct, libelleSemaine, nomFichierWeekly, numeroSemaine,
+  CIBLE_MIX_PREMIUM, derniereSemaineEcoulee, evolution, fmtPct, libelleSemaine, nomFichierWeekly, numeroSemaine,
   semaineHebdo, semainePrecedente, semaineSuivante,
   type Evolution, type RapportHebdo, type SemaineHebdo,
 } from '~/utils/weeklyMeeting'
@@ -168,9 +201,12 @@ const sommaire = computed(() => {
     { titre: 'Couverture', detail: `${r.agence.nom}, semaine ${numeroSemaine(r.semaine)}` },
     { titre: 'Chiffres clés', detail: `${r.chiffres.visites} visites, ${r.chiffres.pdv_visites} points de vente` },
     { titre: 'Routing', detail: `${r.chiffres.tournees} tournées, ${fmtPct(r.chiffres.realisation_pct)} de réalisation` },
-    { titre: 'Perfect Store', detail: `${fmtPct(r.chiffres.perfect_store_pct)} atteint, disponibilité ${fmtPct(r.chiffres.dispo_moyenne_pct)}` },
+    { titre: 'Réalisation par type de point de vente', detail: r.objectif_grille ? `objectif de la grille : ${r.objectif_grille.total} PDV` : 'sans objectif (pas de tournée quota)' },
+    { titre: 'Perfect Store', detail: `${fmtPct(r.chiffres.perfect_store_pct)} atteint, mix premium ${fmtPct(r.chiffres.mix_premium_pct)} (cible ${CIBLE_MIX_PREMIUM} %)` },
     ...(r.criteres ? [{ titre: 'Critères du Perfect Store', detail: 'seuils des niveaux, assortiment et éléments exigés par type de point de vente (2 slides)' }] : []),
     { titre: 'Performance par merchandiser', detail: `${r.merchandisers.length} merchandisers` },
+    { titre: 'Déploiement', detail: r.deploiement.visites_renseignees ? `${r.deploiement.poses} poses, ${r.deploiement.affiches} affiches, ${r.deploiement.branding} branding, ${r.deploiement.cartons} cartons` : 'aucun déploiement déclaré' },
+    ...(r.ssf.length ? [{ titre: 'Suivi par SSF', detail: `${r.ssf.filter(l => l.cle !== 'sans').length} SSF` }] : []),
     { titre: 'Disponibilité des produits', detail: references ? `${references} références relevées` : 'aucun relevé de produits' },
     { titre: 'Visibilité et concurrence', detail: `${r.visibilite.length} éléments de visibilité, concurrent présent dans ${fmtPct(r.concurrence.presence_pct)} des visites` },
     { titre: 'Alertes', detail: `${r.fermetures.length} PDV signalés fermés, ${r.chiffres.visites_sans_releve} visites sans relevé, ${r.sans_visite.length} merchandisers sans visite` },

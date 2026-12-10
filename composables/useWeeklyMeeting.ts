@@ -11,11 +11,12 @@ import { libelleDirection } from '~/utils/agences'
 import { chargerPptxGenJS } from '~/utils/chargerPptx'
 import { fetchAllRows } from '~/utils/fetchAll'
 import type { CriteresPerfectStore } from '~/utils/criteresPerfectStore'
+import { compteursVides, objectifsParCanal, type QuotaCanal, type RegleQuota, type SuspensionRegle } from '~/utils/objectifsAtom'
 import { categoriesProduitsActives } from '~/utils/products'
 import { estSituationIndisponible } from '~/utils/situationTournee'
 import {
   construireRapport, lendemainDe, semainePrecedente,
-  type FermetureHebdo, type MembreAgence, type RapportHebdo, type ResultatHebdo, type SemaineHebdo, type TourneeHebdo, type VisiteHebdo,
+  type FermetureHebdo, type MembreAgence, type ObjectifGrilleHebdo, type RapportHebdo, type SsfHebdo, type ResultatHebdo, type SemaineHebdo, type TourneeHebdo, type VisiteHebdo,
 } from '~/utils/weeklyMeeting'
 import { construirePresentation, type PhotoSlide } from '~/utils/weeklyMeetingPptx'
 
@@ -26,7 +27,7 @@ const PAQUET_VISITES = 100
 const PARALLELES = 6
 
 const COLONNES_LEGERES = 'id, pdv_id, user_id, email, date_visite'
-const COLONNES_COMPLETES = `${COLONNES_LEGERES}, commercial, geofence_validated, data, image_urls, pdv:pdv_id(nom_pdv, zone, quartier)`
+const COLONNES_COMPLETES = `${COLONNES_LEGERES}, commercial, geofence_validated, data, image_urls, ssf_id, ssf_brut, pdv:pdv_id(nom_pdv, zone, quartier, sous_categorie_pdv)`
 
 function paquets<T>(xs: T[], taille: number): T[][] {
   return Array.from({ length: Math.ceil(xs.length / taille) }, (_, i) => xs.slice(i * taille, (i + 1) * taille))
@@ -151,6 +152,71 @@ export function useWeeklyMeeting() {
     }
   }
 
+  /** Référentiel SSF et noms des distributeurs. Illisible : suivi par SSF sur les noms saisis seulement. */
+  async function lireSsf(): Promise<SsfHebdo[]> {
+    try {
+      const [ssf, distributeurs] = await Promise.all([
+        fetchAllRows<any>((from, to) => supabase.from('ssf').select('id, nom, distributeur_id').order('id').range(from, to)),
+        fetchAllRows<any>((from, to) => supabase.from('distributeur').select('id, nom').order('id').range(from, to)),
+      ])
+      const nomDistributeur = new Map(distributeurs.map((d: any) => [d.id, d.nom as string]))
+      return ssf.map((s: any) => ({ id: s.id, nom: String(s.nom || '').trim(), distributeur: nomDistributeur.get(s.distributeur_id) ?? null }))
+    }
+    catch (err: any) {
+      console.warn('Référentiel SSF illisible : suivi par SSF sur les noms saisis.', err?.message)
+      return []
+    }
+  }
+
+  /**
+   * Objectif de la grille de quotas sur la semaine : pour chaque merchandiser
+   * en tournée quota, grille × jours où une de ses règles s'applique (même
+   * calcul que l'écran Objectifs de l'app, utils/objectifsAtom.ts). Null sans
+   * merchandiser en tournée quota.
+   */
+  async function lireObjectifGrille(membres: MembreAgence[], s: SemaineHebdo): Promise<ObjectifGrilleHebdo | null> {
+    try {
+      const regles = await parLots(paquets(membres.map(m => m.id), PAQUET_COMPTES * 2), async (ids) => {
+        const { data, error } = await supabase.from('routing_templates')
+          .select('id, user_id, days_of_week, day_of_week, date_debut, date_fin, is_active')
+          .in('user_id', ids)
+          .eq('mode', 'quota')
+        if (error) throw error
+        return (data || []) as (RegleQuota & { user_id: string })[]
+      })
+      if (!regles.length) return null
+      const [grilleRes, suspensions] = await Promise.all([
+        supabase.from('routing_quota_canal').select('canal, jour_semaine, quota'),
+        parLots(paquets(regles.map(r => r.id), PAQUET_COMPTES * 2), async (ids) => {
+          const { data, error } = await supabase.from('routing_template_exception')
+            .select('template_id, pdv_id, date_debut, date_fin')
+            .in('template_id', ids)
+            .is('pdv_id', null)
+            .lte('date_debut', s.fin)
+            .gte('date_fin', s.debut)
+          if (error) throw error
+          return (data || []) as SuspensionRegle[]
+        }),
+      ])
+      if (grilleRes.error) throw grilleRes.error
+      const grille = (grilleRes.data || []) as QuotaCanal[]
+      const parCanal = compteursVides()
+      let jours = 0
+      const parMerch = new Map<string, RegleQuota[]>()
+      for (const r of regles) parMerch.set(r.user_id, [...(parMerch.get(r.user_id) || []), r])
+      for (const rs of parMerch.values()) {
+        const o = objectifsParCanal(grille, rs, s.debut, s.fin, suspensions)
+        for (const [canal, n] of Object.entries(o.parCanal)) parCanal[canal as keyof typeof parCanal] += n
+        jours += o.joursActifs
+      }
+      return { parCanal, jours_merchandiser: jours, merchandisers: parMerch.size }
+    }
+    catch (err: any) {
+      console.warn('Grille de quotas illisible : réalisation par type de PDV sans objectif.', err?.message)
+      return null
+    }
+  }
+
   // Critères Perfect Store : lus une fois pour toutes les agences (archive .zip).
   // Illisibles : la présentation se fait sans les slides « Critères ».
   let criteresEnCours: Promise<CriteresPerfectStore | null> | null = null
@@ -165,16 +231,17 @@ export function useWeeklyMeeting() {
 
   async function chargerRapport(agence: Agence, semaine: SemaineHebdo): Promise<RapportHebdo> {
     const precedente = semainePrecedente(semaine)
-    const [membres, elements, , criteres] = await Promise.all([lireMembres(agence.code), fetchElements(), chargerCatalogue(), chargerCriteres()])
-    const [visites, visitesPrecedentes, tournees, tourneesPrecedentes, fermetures] = membres.length
+    const [membres, elements, , criteres, ssf] = await Promise.all([lireMembres(agence.code), fetchElements(), chargerCatalogue(), chargerCriteres(), lireSsf()])
+    const [visites, visitesPrecedentes, tournees, tourneesPrecedentes, fermetures, objectifGrille] = membres.length
       ? await Promise.all([
           lireVisites(membres, semaine, true),
           lireVisites(membres, precedente, false),
           lireTournees(membres, semaine),
           lireTournees(membres, precedente),
           lireFermetures(membres, semaine),
+          lireObjectifGrille(membres, semaine),
         ])
-      : [[], [], [], [], []]
+      : [[], [], [], [], [], null]
 
     return construireRapport({
       agence: { code: agence.code, nom: agence.nom, direction: agence.direction },
@@ -188,6 +255,8 @@ export function useWeeklyMeeting() {
       catalogue: categoriesProduitsActives().map(c => ({ key: c.key, label: c.label, skus: c.skus.map(s => ({ key: s.key, label: s.label })) })),
       elementsVisibilite: elements.map(e => ({ code: e.code, nom: e.nom, emplacement: e.emplacement, pilier: e.pilier })),
       criteres,
+      ssf,
+      objectifGrille,
     })
   }
 
