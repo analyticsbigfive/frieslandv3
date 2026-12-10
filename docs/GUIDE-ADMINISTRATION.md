@@ -947,13 +947,23 @@ son numéro interne (1.0.10 = 13, 1.0.12 = 15…) ; en dessous, l'application
 affiche un écran de mise à jour obligatoire. Vérifiez d'abord dans le
 tableau d'adoption que la plupart des comptes l'ont installée.
 
+**Où le bouton de mise à jour envoie-t-il ?** Réglage « Où envoyer les
+utilisateurs pour mettre à jour ? », dans la même section : **Play Store**
+(défaut) ou **APK direct**. Le bandeau « nouvelle version » et l'écran de mise
+à jour obligatoire ouvrent ce lien (`version_app.url_telechargement`). L'app le
+relit à chaque lancement : le changement vaut aussi pour les versions déjà
+installées. Un téléphone installé depuis le Play Store ne peut pas installer
+l'APK direct par-dessus (clés de signature différentes) : gardez **Play Store**
+tant que la flotte vient de Play.
+
 Section **Publier une nouvelle version** :
 
 1. Choisir l'APK signé (`friesland-bonnet-rouge-<version>-release.apk`) : la
    page lit son `versionCode` et refuse une version plus ancienne.
-2. Publier **sans** « Rendre cette version obligatoire » : le lien de
-   téléchargement est mis à jour, les téléphones 1.0.12 et suivants proposent
-   la mise à jour sans bloquer.
+2. Publier **sans** « Rendre cette version obligatoire » : l'APK direct est
+   mis à jour, les téléphones 1.0.12 et suivants proposent la mise à jour sans
+   bloquer. La publication garde le lien choisi ci-dessus (Play Store ou APK
+   direct).
 3. Quand la version est **en ligne sur le Play Store**, republier en cochant
    **Rendre cette version obligatoire** (message facultatif, confirmation) :
    les versions plus anciennes sont bloquées sur l'écran de mise à jour.

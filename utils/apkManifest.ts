@@ -130,3 +130,22 @@ export async function lireManifesteApk(fichier: Blob | ArrayBuffer | Uint8Array)
 export const nomFichierApk = (versionName: string) => `friesland-bonnet-rouge-${versionName}.apk`
 export const NOM_APK_LATEST = 'friesland-bonnet-rouge-latest.apk'
 export const PACKAGE_APP = 'com.bdco.bonnetrouge'
+
+/**
+ * Page Play Store de l'app. Un téléphone installé depuis Play porte la clé de
+ * signature de Google : l'APK direct (clé d'upload) ne s'installe pas
+ * par-dessus. Le bouton de mise à jour de l'app doit alors ouvrir Play.
+ */
+export const URL_PLAY_STORE = `https://play.google.com/store/apps/details?id=${PACKAGE_APP}`
+
+/** Le lien de mise à jour (version_app.url_telechargement) mène-t-il au Play Store ? */
+export function estLienPlayStore(url: string | null | undefined): boolean {
+  if (!url) return false
+  try {
+    const u = new URL(url)
+    return u.hostname === 'play.google.com' || u.protocol === 'market:'
+  }
+  catch {
+    return false
+  }
+}

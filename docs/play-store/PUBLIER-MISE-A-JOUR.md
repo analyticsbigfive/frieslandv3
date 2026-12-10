@@ -93,7 +93,12 @@ SSF prérempli. Le compte de test Atom et son scénario sont décrits dans
 3. Laisser **« Rendre cette version obligatoire » décoché**, puis **Publier**.
 
 Effet : le lien stable télécharge la 1.0.12, et les téléphones en 1.0.12 et
-plus affichent un bandeau « nouvelle version », sans blocage. Les téléphones
+plus affichent un bandeau « nouvelle version », sans blocage.
+Le bouton de ce bandeau, comme celui de l'écran obligatoire, ouvre le lien
+réglé dans **« Où envoyer les utilisateurs pour mettre à jour ? »** : **Play
+Store** par défaut, ou APK direct. Un téléphone installé depuis Play ne peut
+pas installer l'APK direct par-dessus : gardez Play Store, et ne publiez donc
+la version dans l'admin qu'une fois l'AAB en ligne sur Play (étape 4). Les téléphones
 plus anciens ne sont pas encore prévenus : c'est l'étape 5.
 
 ## 4. Publier l'AAB dans la Play Console
