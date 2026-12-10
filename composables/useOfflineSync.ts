@@ -183,7 +183,9 @@ export function useOfflineSync() {
           // adresse est déjà dans pdv.image_url, rien à rattacher. Photo d'un
           // « PDV fermé » : le signalement, en file juste après, la réclame
           // par son chemin.
-          if (item.data.pdvId || item.data.fermetureId) {
+          // Photo d'un concurrent saisi librement (1.0.22) : son adresse est
+          // déjà dans data.concurrence.autres[].photo_url de la visite.
+          if (item.data.pdvId || item.data.fermetureId || item.data.concurrentPhoto) {
             queue.value = queue.value.filter(queuedItem => queuedItem.id !== item.id)
             continue
           }

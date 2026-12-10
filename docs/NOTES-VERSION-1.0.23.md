@@ -13,6 +13,10 @@ Application mobile **1.0.23** (versionCode 26), à construire depuis `main` au 1
   - Il n'est pas recopié par « Reprendre la visite précédente ».
   - La fiche de la visite affiche ce qui a été saisi.
   - Ces chiffres correspondent aux colonnes « Poses par type », « Affiches », « Branding » et « Cartons » du rapport mensuel d'Atom. Ils alimentent les slides « Déploiement » et « Suivi par SSF » du Weekly Meeting.
+- **Concurrents saisis librement : photo et catégorie obligatoires.** Chaque concurrent ajouté dans « Autre(s) concurrent(s) » doit maintenant avoir un nom, une catégorie (EVAP, IMP, SCM ou UHT) et une photo. Sinon, on ne peut pas quitter l'étape Concurrence ni enregistrer la visite.
+  - Sans réseau, la photo est gardée sur l'appareil et envoyée à la synchronisation : la visite n'est pas bloquée.
+  - « Reprendre la visite précédente » ne recopie pas l'ancienne photo d'un concurrent.
+  - La catégorie alimente la colonne « Famille » de la page Concurrence de l'admin.
 
 Le reste est identique à la 1.0.22.
 
@@ -29,6 +33,7 @@ Le reste est identique à la 1.0.22.
 <fr-FR>
 Version 1.0.23
 • Nouveau bloc « Déploiement » dans la visite : matériel posé (Maison BR, hangers, wobblers, nappe, parasol, emplacement secondaire), affiches, branding et cartons commandés.
+• Autres concurrents : la photo et la catégorie sont désormais obligatoires.
 </fr-FR>
 ```
 
@@ -36,6 +41,7 @@ Version 1.0.23
 
 > Bonjour à tous, la version 1.0.23 de l'application arrive sur le Play Store. Mettez-la à jour depuis le Play Store, sans désinstaller.
 > – À l'étape « Actions », un nouveau bloc « Déploiement » : indiquez avec + et – ce que vous avez posé (Maison BR, Grand ou Mini Hanger, wobblers, nappe, parasol, emplacement secondaire), les affiches, le branding et les cartons commandés. Laissez 0 si vous n'avez rien posé.
+> – À l'étape « Concurrence », pour chaque autre concurrent signalé, la photo et la catégorie (EVAP, IMP, SCM ou UHT) sont maintenant obligatoires. Sans réseau, la photo part plus tard toute seule.
 
 ## Diffusion
 

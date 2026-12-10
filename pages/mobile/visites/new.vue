@@ -561,7 +561,7 @@
 import { getDefaultVisiteData } from '~/types'
 import type { PDV, VisiteData, VisiteConcurrence, VisiteActions } from '~/types'
 import { getSkus, quantityToLegacyStatus, categoryPresent, categoriesFormulaire, type ProductCategoryDef } from '~/utils/products'
-import { statutMarqueDerive } from '~/utils/concurrence'
+import { statutMarqueDerive, concurrentLibreIncomplet } from '~/utils/concurrence'
 import { estMerchandiserProgramme } from '~/utils/agences'
 import { bornesDuMois, messageDejaVu } from '~/utils/dejaVuCeMois'
 import { toIsoJour } from '~/utils/periode'
@@ -675,18 +675,39 @@ const wizardSteps = computed<WizardStep[]>(() =>
   filtrerCategoriesReleve(ALL_WIZARD_STEPS.value, s => s.key).map(s =>
     clesCategoriesProduits.value.has(s.key) || (CATEGORIES_RELEVE as readonly string[]).includes(s.key)
       ? { ...s, validate: () => categorieRenseignee((form.produits as any)[s.key]) }
-      : s,
+      : s.key === 'concurrence'
+        ? { ...s, validate: () => !concurrentLibreIncomplet(form.concurrence) }
+        : s,
   ),
 )
 
 // Le wizard bloque la sortie de l'étape ; c'est ici qu'on dit pourquoi.
 function onEtapeIncomplete(step: WizardStep) {
+  if (step.key === 'concurrence') {
+    signalerConcurrentIncomplet()
+    return
+  }
   toast.add({
     title: `${step.label} : quantités manquantes`,
     description: 'Saisissez au moins un produit. Une quantité à 0 vaut « rupture » et suffit.',
     color: 'orange',
     icon: 'i-heroicons-exclamation-triangle',
   })
+}
+
+// 1.0.22 : nom, catégorie et photo obligatoires pour un concurrent saisi librement.
+function signalerConcurrentIncomplet(): boolean {
+  const incomplet = concurrentLibreIncomplet(form.concurrence)
+  if (!incomplet) return false
+  const c = form.concurrence.autres?.[incomplet.index]
+  const qui = String(c?.nom || '').trim() || `n° ${incomplet.index + 1}`
+  toast.add({
+    title: `Concurrent ${qui} : ${incomplet.manquants.join(', ')} manquant${incomplet.manquants.length > 1 ? 's' : ''}`,
+    description: 'Pour chaque autre concurrent signalé, le nom, la catégorie et la photo sont obligatoires.',
+    color: 'orange',
+    icon: 'i-heroicons-exclamation-triangle',
+  })
+  return true
 }
 
 // Form state
@@ -1206,7 +1227,13 @@ function applyPreviousVisit() {
   const data = previousVisit.value?.data
   if (!data) return
   if (data.produits) { form.produits = JSON.parse(JSON.stringify(data.produits)); assurerBlocsProduits() }
-  if (data.concurrence) { form.concurrence = JSON.parse(JSON.stringify(data.concurrence)); initialiserDefautsConcurrence() }
+  if (data.concurrence) {
+    form.concurrence = JSON.parse(JSON.stringify(data.concurrence))
+    // La photo d'un concurrent libre est celle du jour : on ne reprend pas
+    // celle de la dernière visite, sinon l'obligation serait contournée.
+    for (const c of form.concurrence.autres || []) delete c.photo_url
+    initialiserDefautsConcurrence()
+  }
   if (data.visibilite) form.visibilite = JSON.parse(JSON.stringify(data.visibilite))
   if (data.actions) form.actions = JSON.parse(JSON.stringify(data.actions))
   showPreviousVisitConfirm.value = false
@@ -1309,6 +1336,13 @@ function handleSave() {
     formError.value = 'Sélectionnez un PDV avant d’enregistrer la visite.'
     toast.add({ title: 'Sélectionnez un PDV', color: 'red' })
     currentTab.value = 0
+    return
+  }
+
+  // L'étape Concurrence peut être sautée depuis la barre des étapes.
+  if (signalerConcurrentIncomplet()) {
+    const idx = wizardSteps.value.findIndex(s => s.key === 'concurrence')
+    if (idx >= 0) currentTab.value = idx
     return
   }
 
