@@ -5,6 +5,7 @@
 import { catalogueProduits, getSkus } from '../utils/products'
 import type { ObjectifsDuJour } from '../utils/visiteLibre'
 import type { GpsVisite } from '../utils/repereGps'
+import type { VisiteDeploiement } from '../utils/deploiement'
 
 // ---- Enums & Constantes ----
 // agence : responsable du routing d'une agence (profiles.employeur), limité à ses merchandisers.
@@ -472,6 +473,12 @@ export interface VisiteData {
   // 1.0.12 : précision insuffisante. 1.0.15 : repère du PDV (première visite
   // ou position admin) et distance de la tablette à ce repère.
   gps?: GpsVisite
+  /**
+   * Poses par élément, affiches, branding et cartons commandés pendant la
+   * visite (1.0.22, colonnes du rapport Atom). Absent : rien de déclaré.
+   * Voir utils/deploiement.ts.
+   */
+  deploiement?: VisiteDeploiement
 }
 
 // ---- Field coaching (lot 4, 1.0.4) ----

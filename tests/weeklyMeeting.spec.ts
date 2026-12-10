@@ -238,11 +238,82 @@ describe('mise en forme', () => {
   })
 })
 
+describe('dimensions du rapport Atom', () => {
+  const objectifGrille = {
+    parCanal: { 'Superette': 4, 'Boutique': 20, 'Aboki & Kiosque': 4, 'Pushcart': 4, 'Porridge': 2, 'Hors grille': 0 },
+    jours_merchandiser: 2,
+    merchandisers: 1,
+  }
+
+  it('ventile par type de point de vente face à l\'objectif de la grille', () => {
+    const r = construireRapport(entree({
+      objectifGrille,
+      visites: [
+        visite({ id: '1', pdv_id: 'B1', pdv: { sous_categorie_pdv: 'Boutique A' }, resultat: resultat('BASIC PERFECT STORE') }),
+        visite({ id: '2', pdv_id: 'B1', pdv: { sous_categorie_pdv: 'Boutique A' }, date_visite: '2026-11-10T08:00:00+00:00' }),
+        visite({ id: '3', pdv_id: 'T1', pdv: { sous_categorie_pdv: 'Table top (street vendor)' } }),
+        visite({ id: '4', pdv_id: 'G1', pdv: { sous_categorie_pdv: 'Grossiste' } }),
+      ],
+    }))
+    const boutique = r.par_type.find(l => l.canal === 'Boutique')!
+    expect(boutique).toMatchObject({ visites: 2, pdv_visites: 1, objectif: 20, realisation_pct: 5, pdv_perfect_store: 1 })
+    expect(r.par_type.find(l => l.canal === 'Aboki & Kiosque')?.pdv_visites).toBe(1)
+    expect(r.par_type.find(l => l.canal === 'Hors grille')).toMatchObject({ visites: 1, objectif: null })
+    expect(r.objectif_grille).toEqual({ total: 34, jours_merchandiser: 2, merchandisers: 1 })
+    // Sans visite hors grille, pas de ligne « Hors grille » ; sans objectif, pas de taux.
+    const sans = construireRapport(entree({ visites: [visite({ id: '1', pdv: { sous_categorie_pdv: 'Porridge' } })] }))
+    expect(sans.par_type.map(l => l.canal)).toEqual(['Superette', 'Boutique', 'Aboki & Kiosque', 'Pushcart', 'Porridge'])
+    expect(sans.objectif_grille).toBeNull()
+    expect(sans.par_type.find(l => l.canal === 'Porridge')?.realisation_pct).toBeNull()
+  })
+
+  it('calcule le mix premium et le Perfect Store par visite', () => {
+    const r = construireRapport(entree({
+      visites: [
+        visite({ id: '1', pdv_id: 'P1', resultat: resultat('BASIC PERFECT STORE') }),
+        visite({ id: '2', pdv_id: 'P2', resultat: resultat('VIP PERFECT STORE') }),
+        visite({ id: '3', pdv_id: 'P3', resultat: resultat('CORE PERFECT STORE') }),
+        visite({ id: '4', pdv_id: 'P4', resultat: resultat(null) }),
+        // Même PDV revu : une visite de plus pour Atom, pas un PDV de plus.
+        visite({ id: '5', pdv_id: 'P1', resultat: resultat('BASIC PERFECT STORE'), date_visite: '2026-11-08T08:00:00+00:00' }),
+      ],
+    }))
+    expect(r.chiffres.pdv_perfect_store).toBe(3)
+    expect(r.chiffres.pdv_premium).toBe(2)
+    expect(r.chiffres.mix_premium_pct).toBe(66.7)
+    expect(r.chiffres.visites_scorees).toBe(5)
+    expect(r.chiffres.visites_perfect_store).toBe(4)
+  })
+
+  it('regroupe les visites par SSF, noms saisis sans casse ni accents, « Sans SSF » en dernier', () => {
+    const r = construireRapport(entree({
+      ssf: [{ id: 7, nom: 'Atchori Augustin', distributeur: 'Plaisir Bachus' }],
+      visites: [
+        visite({ id: '1', ssf_id: 7, data: { atom: { pose: 2, affiche: 1, branding: 0, cartons: 3 } } }),
+        visite({ id: '2', ssf_id: 7, pdv_id: 'P2', user_id: 'b' }),
+        visite({ id: '3', ssf_brut: 'BAH FABIEN' }),
+        visite({ id: '4', ssf_brut: 'Bah Fabien', pdv_id: 'P3' }),
+        visite({ id: '5', ssf_brut: 'aucun' }),
+        visite({ id: '6' }),
+      ],
+    }))
+    expect(r.ssf.map(l => [l.nom, l.visites])).toEqual([['Atchori Augustin', 2], ['BAH FABIEN', 2], ['Sans SSF', 2]])
+    expect(r.ssf[0]).toMatchObject({ distributeur: 'Plaisir Bachus', hors_referentiel: false, merchandisers: ['Awa', 'Bakary'], pdv_visites: 2, poses: 2, cartons: 3 })
+    expect(r.ssf[1].hors_referentiel).toBe(true)
+    expect(r.deploiement).toMatchObject({ poses: 2, affiches: 1, cartons: 3, visites_importees: 1 })
+    expect(r.merchandisers.find(m => m.id === 'a')).toMatchObject({ poses: 2, cartons: 3 })
+  })
+})
+
 describe('présentation PowerPoint', () => {
   it('se génère avec et sans données', async () => {
     const plein = construireRapport(entree({
-      visites: [visite({ id: '1', resultat: resultat('VIP PERFECT STORE'), situation_tournee: 'prevue' })],
+      visites: [
+        visite({ id: '1', resultat: resultat('VIP PERFECT STORE'), situation_tournee: 'prevue', ssf_brut: 'Diaby Ismaila', pdv: { sous_categorie_pdv: 'Boutique A' } }),
+        visite({ id: '2', pdv_id: 'P2', data: { deploiement: { poses: { maison_br: 1 }, affiches: 2, branding: 0, cartons: 1 } } }),
+      ],
       tournees: [{ user_id: 'a', date_routing: '2026-11-09', nb_pdv: 10, nb_faits: 4 }],
+      objectifGrille: { parCanal: { 'Superette': 2, 'Boutique': 13, 'Aboki & Kiosque': 2, 'Pushcart': 2, 'Porridge': 1, 'Hors grille': 0 }, jours_merchandiser: 1, merchandisers: 1 },
     }))
     const avecCriteres = construireRapport({ ...entree({}), criteres: construireCriteres(entreeCriteres) })
     expect(plein.criteres).toBeNull()
