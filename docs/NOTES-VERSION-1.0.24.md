@@ -1,8 +1,10 @@
-# Notes de version — 1.0.23 (à construire)
+# Notes de version — 1.0.24 (à construire)
 
-Application mobile **1.0.23** (versionCode 26), à construire depuis `main` au 10/12/2026 (PR #83 incluse).
+Application mobile **1.0.24** (versionCode 27), à construire depuis `main` au 10/12/2026 (PR #83 et #84 incluses).
 
-> **Pourquoi pas 1.0.22 ?** Une 1.0.22 (versionCode 25) est déjà sur le Play Store depuis le 01/12/2026, construite hors du dépôt : le changement de numéro n'avait pas été commité. Relevé le 10/12 sur un Pixel 9 qui l'avait reçue de Play. Elle contient `main` du 01/12 en fin d'après-midi : l'alerte « déjà vu ce mois-ci » dès le choix du PDV, les distributeurs de Gagnoa à la création de PDV et le preset « Mois préc. ». Elle ne contient **pas** la saisie du déploiement.
+> **Pourquoi pas 1.0.23 ?** Le numéro 1.0.23 (versionCode 26) n'est pas réutilisé : on passe directement à la 1.0.24.
+
+> **Et la 1.0.22 ?** Une 1.0.22 (versionCode 25) est déjà sur le Play Store depuis le 01/12/2026, construite hors du dépôt : le changement de numéro n'avait pas été commité. Relevé le 10/12 sur un Pixel 9 qui l'avait reçue de Play. Elle contient `main` du 01/12 en fin d'après-midi : l'alerte « déjà vu ce mois-ci » dès le choix du PDV, les distributeurs de Gagnoa à la création de PDV et le preset « Mois préc. ». Elle ne contient **pas** la saisie du déploiement.
 
 ## Ce qui change dans l'application
 
@@ -23,7 +25,7 @@ Le reste est identique à la 1.0.22.
 ## Avant de diffuser
 
 - **Aucune migration** : la saisie s'écrit dans le JSON `data` de la visite.
-- **Déployer d'abord le web** (`main` avec la PR #83). Le Weekly Meeting et la fiche de visite, qui lisent le déploiement, doivent être en ligne quand les premières saisies arrivent.
+- **Déployer d'abord le web** (`main` avec les PR #83 et #84). Le Weekly Meeting et la fiche de visite, qui lisent le déploiement, doivent être en ligne quand les premières saisies arrivent.
 
 ## Notes de version Google Play
 
@@ -31,7 +33,7 @@ Le reste est identique à la 1.0.22.
 
 ```
 <fr-FR>
-Version 1.0.23
+Version 1.0.24
 • Nouveau bloc « Déploiement » dans la visite : matériel posé (Maison BR, hangers, wobblers, nappe, parasol, emplacement secondaire), affiches, branding et cartons commandés.
 • Autres concurrents : la photo et la catégorie sont désormais obligatoires.
 </fr-FR>
@@ -39,18 +41,18 @@ Version 1.0.23
 
 ## Message aux merchandisers (WhatsApp)
 
-> Bonjour à tous, la version 1.0.23 de l'application arrive sur le Play Store. Mettez-la à jour depuis le Play Store, sans désinstaller.
+> Bonjour à tous, la version 1.0.24 de l'application arrive sur le Play Store. Mettez-la à jour depuis le Play Store, sans désinstaller.
 > – À l'étape « Actions », un nouveau bloc « Déploiement » : indiquez avec + et – ce que vous avez posé (Maison BR, Grand ou Mini Hanger, wobblers, nappe, parasol, emplacement secondaire), les affiches, le branding et les cartons commandés. Laissez 0 si vous n'avez rien posé.
 > – À l'étape « Concurrence », pour chaque autre concurrent signalé, la photo et la catégorie (EVAP, IMP, SCM ou UHT) sont maintenant obligatoires. Sans réseau, la photo part plus tard toute seule.
 
 ## Diffusion
 
-- **AAB** `dist-apk/friesland-bonnet-rouge-1.0.23-release.aab` : à envoyer sur le Play Store. Contrôler la signature avec `scripts/verify-aab-signature.sh`.
-- **APK** `dist-apk/friesland-bonnet-rouge-1.0.23-release.apk` : seulement pour les appareils installés par le lien.
+- **AAB** `dist-apk/friesland-bonnet-rouge-1.0.24-release.aab` : à envoyer sur le Play Store. Contrôler la signature avec `scripts/verify-aab-signature.sh`.
+- **APK** `dist-apk/friesland-bonnet-rouge-1.0.24-release.apk` : seulement pour les appareils installés par le lien.
   - Il est signé avec la clé d'upload, alors que les appareils installés depuis Play ont la clé de signature Google (SHA-256 `2c04c057…`, relevé le 10/12).
   - Il ne s'installe donc pas par-dessus une app venue de Play.
 - Vérifier Firebase dans les deux fichiers : `google_app_id` doit valoir `1:199813135532:android:8d02a5683edcea1ea2b309` (projet `friesland-bonnet-rouge`).
-- Ne relever `version_app.version_code_min` à 26 qu'une fois la 1.0.23 en ligne sur Play.
+- Ne relever `version_app.version_code_min` à 27 qu'une fois la 1.0.24 en ligne sur Play.
 - Aucune nouvelle autorisation Android.
 
 **Poste de build Linux** (10/12/2026) :
