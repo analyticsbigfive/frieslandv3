@@ -1,0 +1,53 @@
+# Notes de version — 1.0.23 (à construire)
+
+Application mobile **1.0.23** (versionCode 26), à construire depuis `main` au 10/12/2026 (PR #83 incluse).
+
+> **Pourquoi pas 1.0.22 ?** Une 1.0.22 (versionCode 25) est déjà sur le Play Store depuis le 01/12/2026, construite hors du dépôt : le changement de numéro n'avait pas été commité. Relevé le 10/12 sur un Pixel 9 qui l'avait reçue de Play. Elle contient `main` du 01/12 en fin d'après-midi : l'alerte « déjà vu ce mois-ci » dès le choix du PDV, les distributeurs de Gagnoa à la création de PDV et le preset « Mois préc. ». Elle ne contient **pas** la saisie du déploiement.
+
+## Ce qui change dans l'application
+
+- **Saisie du déploiement dans la visite.** L'étape « Actions » a un nouveau bloc « Déploiement ». Le merchandiser y compte ce qu'il a **posé** pendant la visite, élément par élément : Maison BR, Grand Hanger, Mini Hanger, Wobblers, Nappe, Parasol, Emplacement secondaire. Il y note aussi les affiches posées, le branding réalisé et les cartons commandés.
+  - Le bloc est facultatif. Il est à 0 par défaut et la visite s'enregistre sans lui.
+  - Il ne change pas le calcul du Perfect Store.
+  - Il marche hors ligne, et il est gardé dans le brouillon.
+  - Il n'est pas recopié par « Reprendre la visite précédente ».
+  - La fiche de la visite affiche ce qui a été saisi.
+  - Ces chiffres correspondent aux colonnes « Poses par type », « Affiches », « Branding » et « Cartons » du rapport mensuel d'Atom. Ils alimentent les slides « Déploiement » et « Suivi par SSF » du Weekly Meeting.
+
+Le reste est identique à la 1.0.22.
+
+## Avant de diffuser
+
+- **Aucune migration** : la saisie s'écrit dans le JSON `data` de la visite.
+- **Déployer d'abord le web** (`main` avec la PR #83). Le Weekly Meeting et la fiche de visite, qui lisent le déploiement, doivent être en ligne quand les premières saisies arrivent.
+
+## Notes de version Google Play
+
+À coller dans Play Console › Version › Notes de version (fr-FR) :
+
+```
+<fr-FR>
+Version 1.0.23
+• Nouveau bloc « Déploiement » dans la visite : matériel posé (Maison BR, hangers, wobblers, nappe, parasol, emplacement secondaire), affiches, branding et cartons commandés.
+</fr-FR>
+```
+
+## Message aux merchandisers (WhatsApp)
+
+> Bonjour à tous, la version 1.0.23 de l'application arrive sur le Play Store. Mettez-la à jour depuis le Play Store, sans désinstaller.
+> – À l'étape « Actions », un nouveau bloc « Déploiement » : indiquez avec + et – ce que vous avez posé (Maison BR, Grand ou Mini Hanger, wobblers, nappe, parasol, emplacement secondaire), les affiches, le branding et les cartons commandés. Laissez 0 si vous n'avez rien posé.
+
+## Diffusion
+
+- **AAB** `dist-apk/friesland-bonnet-rouge-1.0.23-release.aab` : à envoyer sur le Play Store. Contrôler la signature avec `scripts/verify-aab-signature.sh`.
+- **APK** `dist-apk/friesland-bonnet-rouge-1.0.23-release.apk` : seulement pour les appareils installés par le lien.
+  - Il est signé avec la clé d'upload, alors que les appareils installés depuis Play ont la clé de signature Google (SHA-256 `2c04c057…`, relevé le 10/12).
+  - Il ne s'installe donc pas par-dessus une app venue de Play.
+- Vérifier Firebase dans les deux fichiers : `google_app_id` doit valoir `1:199813135532:android:8d02a5683edcea1ea2b309` (projet `friesland-bonnet-rouge`).
+- Ne relever `version_app.version_code_min` à 26 qu'une fois la 1.0.23 en ligne sur Play.
+- Aucune nouvelle autorisation Android.
+
+**Poste de build Linux** (10/12/2026) :
+- Java 21 : `JAVA_HOME=~/.local/share/mise/installs/java/temurin-21.0.13.1+2.0.LTS`.
+- SDK dans `~/Android/Sdk` : plateforme 36, Build-Tools 35.
+- Le `sdkmanager` récent délègue à `~/.android/bin/android-cli`. Il attend en silence l'acceptation des licences : appeler `android-cli --sdk=… sdk install …` directement.
