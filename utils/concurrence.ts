@@ -27,6 +27,36 @@ export function normaliserNomConcurrent(nom: string): string {
     .replace(/[^a-z0-9]+/g, '')
 }
 
+/**
+ * Champs manquants d'un concurrent saisi librement (« Autre(s) concurrent(s) »).
+ * Le nom, la catégorie (famille EVAP, IMP, SCM, UHT) et la photo sont
+ * obligatoires depuis la 1.0.22 : sans photo, le signalement ne se vérifie
+ * pas, et sans catégorie, il ne se range dans aucune famille du dashboard.
+ */
+export function champsManquantsConcurrentLibre(c: Partial<ConcurrentSignale> | null | undefined): string[] {
+  const manquants: string[] = []
+  if (!String(c?.nom || '').trim()) manquants.push('nom')
+  if (!String(c?.categorie || '').trim()) manquants.push('catégorie')
+  if (!String(c?.photo_url || '').trim()) manquants.push('photo')
+  return manquants
+}
+
+/**
+ * Premier concurrent libre incomplet de l'étape Concurrence, ou null. Les
+ * concurrents libres ne comptent que si « Présence de concurrents » est à Oui :
+ * la section est masquée sinon.
+ */
+export function concurrentLibreIncomplet(
+  concurrence: Partial<VisiteConcurrence> | null | undefined,
+): { index: number, manquants: string[] } | null {
+  if (!concurrence?.presence_concurrents) return null
+  for (const [index, c] of (concurrence.autres || []).entries()) {
+    const manquants = champsManquantsConcurrentLibre(c)
+    if (manquants.length) return { index, manquants }
+  }
+  return null
+}
+
 export interface ConcurrentAgrege {
   /** Clé normalisée : sert au regroupement et de clé de rendu. */
   cle: string

@@ -1,8 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
-import { StatusBar, Style } from '@capacitor/status-bar'
 
-// Comportement natif de base : bouton retour Android et status bar.
+// Comportement natif de base : bouton retour Android.
 export default defineNuxtPlugin(() => {
   if (!Capacitor.isNativePlatform()) {
     return
@@ -42,11 +41,9 @@ export default defineNuxtPlugin(() => {
   if (utilisateur.value?.id) void initialiser()
   watch(utilisateur, (u) => { if (u?.id) void initialiser() })
 
-  // Android 15+/targetSdk 36 : la barre de statut est transparente et bord à bord,
-  // setBackgroundColor / setOverlaysWebView sont sans effet. Capacitor décale la
-  // WebView (adjustMarginsForEdgeToEdge: 'force') et la bande derrière la barre
-  // prend windowBackground : le rouge de l'en-tête, jour et nuit
-  // (drawable/edge_to_edge_background.xml). Icônes claires sur ce rouge.
-  // Style.Dark = icônes claires.
-  void StatusBar.setStyle({ style: Style.Dark })
+  // Barre de statut : icônes claires sur l'en-tête rouge, réglées par le thème
+  // Android (android:windowLightStatusBar, styles.xml). Le plugin
+  // @capacitor/status-bar est retiré en 1.0.24 : il appelait à chaque démarrage
+  // getStatusBarColor / setStatusBarColor, obsolètes depuis Android 15 et
+  // signalés par la Play Console.
 })
