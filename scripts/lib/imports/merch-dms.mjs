@@ -3,8 +3,10 @@
  * « Merchandiseur ») — cœur partagé par scripts/affecter-merch-dms.mjs et
  * Admin › Imports terrain.
  *
- * 1. Compte : alias d'import (Référentiels › Alias d'import), sinon nom du
- *    fichier → profil merchandiser actif (ordre prénom/nom indifférent).
+ * 1. Compte : e-mail du fichier (colonne facultative « Email merchandiseur »)
+ *    s'il désigne un merchandiser actif ; sinon alias d'import (Référentiels ›
+ *    Alias d'import), sinon nom du fichier → profil merchandiser actif (ordre
+ *    prénom/nom indifférent).
  *    Contrôle croisé facultatif avec le fichier des mails (commune, email, nom).
  * 2. Périmètre REMPLACÉ : territoires = libellés `pdv.zone` de ses PDV (le plus
  *    fréquent d'abord), quartiers = leurs quartiers non vides.
@@ -113,13 +115,21 @@ export function simulerMerchDms(classeurDms, classeurMails, donnees, options = {
 
   const nomsFichier = [...new Set(affectes.map(c => c.merch))].sort((a, b) => a.localeCompare(b, 'fr'))
   const merchs = nomsFichier.map((nom) => {
-    const email = resoudreAlias(nom, aliasImport, 'merchandiser')
-    const candidats = email
-      ? merchsActifs.filter(p => p.email.toLowerCase() === String(email).toLowerCase())
-      : merchsActifs.filter(p => cleNom(p.nom) === cleNom(nom))
     const siens = affectes.filter(c => c.merch === nom)
+    // E-mail du fichier d'abord : il désigne le compte sans ambiguïté (noms
+    // abrégés, homonymes). Inconnu ou absent : alias, puis nom.
+    const emailsFichier = [...new Set(siens.map(c => c.emailMerch).filter(Boolean))]
+    const parEmailFichier = merchsActifs.filter(p => emailsFichier.includes(p.email.toLowerCase()))
+    const email = resoudreAlias(nom, aliasImport, 'merchandiser')
+    const candidats = parEmailFichier.length
+      ? parEmailFichier
+      : email
+        ? merchsActifs.filter(p => p.email.toLowerCase() === String(email).toLowerCase())
+        : merchsActifs.filter(p => cleNom(p.nom) === cleNom(nom))
     return {
       nomFichier: nom,
+      emailsFichier,
+      emailInconnu: emailsFichier.filter(e => !parEmailFichier.some(p => p.email.toLowerCase() === e)),
       profil: candidats.length === 1 ? candidats[0] : null,
       candidats,
       clients: siens,
@@ -158,10 +168,11 @@ export function simulerMerchDms(classeurDms, classeurMails, donnees, options = {
       : ''
     m.label = `${PREFIXE_REGLE_DMS} — ${m.distributeur || m.nomFichier}`
     m.nbVisibles = [...visibles.values()].filter(p => dansPerimetre(p, m.territoires, m.quartiers)).length
+    m.territoiresAvant = m.profil
+      ? (m.profil.territoires_assignes?.length ? m.profil.territoires_assignes : [m.profil.zone_assignee]).filter(Boolean)
+      : []
     m.nbVisiblesAvant = m.profil
-      ? [...visibles.values()].filter(p => dansPerimetre(p,
-        (m.profil.territoires_assignes?.length ? m.profil.territoires_assignes : [m.profil.zone_assignee]).filter(Boolean),
-        (m.profil.quartiers_assignes || []).filter(Boolean))).length
+      ? [...visibles.values()].filter(p => dansPerimetre(p, m.territoiresAvant, (m.profil.quartiers_assignes || []).filter(Boolean))).length
       : 0
     m.mail = m.profil ? mailParEmail.get(m.profil.email.toLowerCase()) : null
     if (!m.profil) continue
@@ -214,12 +225,15 @@ export function simulerMerchDms(classeurDms, classeurMails, donnees, options = {
   // ---------- Rapport ----------
   const anomalies = [...bloquants]
   for (const m of merchs) {
+    if (m.emailInconnu.length) anomalies.push(`**${m.nomFichier}** : e-mail du fichier ${m.emailInconnu.join(', ')} sans compte merchandiser actif${m.profil ? ` — compte retrouvé par le nom (${m.profil.email})` : ''}.`)
     if (!m.profil) {
       anomalies.push(m.candidats.length
         ? `**${m.nomFichier}** : ${m.candidats.length} comptes possibles (${m.candidats.map(p => p.email).join(', ')}) — non affecté, à trancher dans Référentiels › Alias d'import.`
         : `**${m.nomFichier}** : aucun compte merchandiser actif à ce nom — non affecté (${m.clients.length} clients). Créer le compte ou un alias.`)
       continue
     }
+    const perdus = m.pdvs.length ? m.territoiresAvant.filter(t => !m.territoires.includes(t)) : []
+    if (perdus.length) anomalies.push(`**${m.nomFichier}** : territoire(s) retiré(s) du périmètre : ${perdus.join(', ')}.`)
     if (m.sansZone.length) anomalies.push(`**${m.nomFichier}** : ${m.sansZone.length} PDV sans territoire, invisibles du terrain.`)
     if (mails.length && !m.mail) anomalies.push(`**${m.nomFichier}** : compte ${m.profil.email} absent du fichier des mails.`)
     else if (m.mail?.nom && cleNom(m.mail.nom) !== cleNom(m.nomFichier)) anomalies.push(`**${m.nomFichier}** : le fichier des mails donne « ${m.mail.nom} » pour ${m.profil.email} (${m.mail.commune}).`)
@@ -238,9 +252,9 @@ Règle : « ${PREFIXE_REGLE_DMS} — <distributeur> », à partir du ${debut}, s
 
 ## Synthèse
 
-| Merchandiser (fichier) | Compte | Clients | PDV en tournée | sans GPS | Territoires (remplacés) | Quartiers | PDV visibles avant → après | Version app |
-|---|---|---|---|---|---|---|---|---|
-${merchs.map(m => `| ${m.nomFichier} | ${m.profil?.email || '**aucun**'} | ${m.clients.length} | ${m.pdvs.length} | ${m.sansGps.length} | ${m.territoires.join(', ') || '—'} | ${m.quartiers.length} | ${m.nbVisiblesAvant} → ${m.nbVisibles} | ${m.version || '—'} |`).join('\n') || '| — | | | | | | | | |'}
+| Merchandiser (fichier) | Compte | Clients | PDV en tournée | sans GPS | Territoires avant | Territoires après | Quartiers | PDV visibles avant → après | Version app |
+|---|---|---|---|---|---|---|---|---|---|
+${merchs.map(m => `| ${m.nomFichier} | ${m.profil?.email || '**aucun**'} | ${m.clients.length} | ${m.pdvs.length} | ${m.sansGps.length} | ${m.territoiresAvant.join(', ') || '—'} | ${m.territoires.join(', ') || '—'} | ${m.quartiers.length} | ${m.nbVisiblesAvant} → ${m.nbVisibles} | ${m.version || '—'} |`).join('\n') || '| — | | | | | | | | | |'}
 
 « PDV visibles » : PDV de ses territoires dont le quartier est dans sa liste, ou vide.
 
@@ -253,8 +267,8 @@ ${anomalies.length ? anomalies.map(a => `- ${a}`).join('\n') : 'Aucune.'}
 Bouton « Annuler le lot » (Admin › Imports terrain) ou \`--retour=<fichier>\` : périmètres et règle « ${PREFIXE_REGLE_DMS} » d'avant restaurés.
 `
   const csv = {
-    'affectation-merch-dms.csv': csvTexte(['Merchandiser (fichier)', 'Compte', 'Clients', 'PDV en tournée', 'Sans GPS', 'Territoires', 'Quartiers', 'Visibles avant', 'Visibles après', 'Règle'],
-      merchs.map(m => [m.nomFichier, m.profil?.email || '', m.clients.length, m.pdvs.length, m.sansGps.length, m.territoires.join(' / '), m.quartiers.length, m.nbVisiblesAvant, m.nbVisibles, m.label])),
+    'affectation-merch-dms.csv': csvTexte(['Merchandiser (fichier)', 'Compte', 'Clients', 'PDV en tournée', 'Sans GPS', 'Territoires avant', 'Territoires', 'Quartiers', 'Visibles avant', 'Visibles après', 'Règle'],
+      merchs.map(m => [m.nomFichier, m.profil?.email || '', m.clients.length, m.pdvs.length, m.sansGps.length, m.territoiresAvant.join(' / '), m.territoires.join(' / '), m.quartiers.length, m.nbVisiblesAvant, m.nbVisibles, m.label])),
   }
   const resume = {
     clients: affectes.length, merchandisers: merchs.length, affectes: merchs.filter(m => m.profil && m.pdvs.length).length,

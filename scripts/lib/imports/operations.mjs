@@ -412,9 +412,16 @@ const EXECUTEURS = {
   },
 
   async 'tournees.generer'(sb, op) {
-    const { data, error } = await sb.rpc('materialiser_routings_periode', { p_user_id: op.user_id, p_date_debut: op.debut, p_date_fin: op.fin })
-    if (error) throw new Error(`génération des tournées : ${error.message}`)
-    return `${data || 0} tournée(s) générée(s)`
+    // Jour par jour : une journée de plusieurs milliers de PDV tient dans le
+    // délai d'une requête, la période entière en un seul appel peut le dépasser.
+    let crees = 0
+    for (let j = new Date(`${op.debut}T12:00:00Z`); j.toISOString().slice(0, 10) <= op.fin; j.setUTCDate(j.getUTCDate() + 1)) {
+      const jour = j.toISOString().slice(0, 10)
+      const { data, error } = await sb.rpc('materialiser_routing_jour', { p_user_id: op.user_id, p_date: jour })
+      if (error) throw new Error(`génération de la tournée du ${jour} : ${error.message}`)
+      if (data) crees++
+    }
+    return `${crees} tournée(s) générée(s)`
   },
 
   async 'pdv.creer'(sb, op) {

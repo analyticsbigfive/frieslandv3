@@ -135,9 +135,9 @@ export function lireDmsClasseur(wb, { seuilDepot = 0, nomFichier = 'l\'export DM
   const C = {
     region: col('distributor_region'), distCode: col('distributor_code'), distributeur: col('distributor_name'),
     vendeurCode: col('salesman_code'), vendeur: col('salesman_name'), code: col('customer_code'), nom: col('customer_name'),
-    rue: col('address1'), quartier: col('address2'), district: col('address3'), lat: col('latitude'), lng: col('longitude'),
+    rue: col('address1'), quartier: colOpt('address2'), district: col('address3'), lat: col('latitude'), lng: col('longitude'),
     contact: col('contact_person'), sousCanal: col('local_sub_channel_name'), creeLe: colOpt('created_date'),
-    zone: colOpt('Zone'), merch: colOpt('Merchandiseur'),
+    zone: colOpt('Zone'), merch: colOpt('Merchandiseur'), emailMerch: colOpt('Email merchandiseur'),
   }
 
   let lignesDms = 0
@@ -155,6 +155,7 @@ export function lireDmsClasseur(wb, { seuilDepot = 0, nomFichier = 'l\'export DM
       c.vendeursDetail.push({ nom: v('vendeur'), code: v('vendeurCode'), distributeur: v('distributeur') })
       if (!c.zone) c.zone = v('zone')
       if (!c.merch) c.merch = v('merch')
+      if (!c.emailMerch) c.emailMerch = v('emailMerch').toLowerCase()
       return
     }
     parCode.set(v('code'), {
@@ -163,7 +164,7 @@ export function lireDmsClasseur(wb, { seuilDepot = 0, nomFichier = 'l\'export DM
       // Vendeur (SSF) par ligne, pour le routing SSF : nom seul, code, distributeur.
       vendeursDetail: [{ nom: v('vendeur'), code: v('vendeurCode'), distributeur: v('distributeur') }],
       rue: v('rue'), quartier: v('quartier'), district: v('district'), sousCanal: v('sousCanal'),
-      lat: Number(v('lat')), lng: Number(v('lng')), zone: v('zone'), merch: v('merch'),
+      lat: Number(v('lat')), lng: Number(v('lng')), zone: v('zone'), merch: v('merch'), emailMerch: v('emailMerch').toLowerCase(),
     })
   })
 
