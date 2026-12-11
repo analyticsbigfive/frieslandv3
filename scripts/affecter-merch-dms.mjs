@@ -15,7 +15,8 @@
  *
  * Usage :
  *   node scripts/affecter-merch-dms.mjs [--dms=chemin.xlsx] [--mails=chemin.xlsx]
- *     [--debut=AAAA-MM-JJ] [--auteur=email-admin] [--pregenerer=7] [--simulation-dms=import-dms-pdv.csv] [--apply]
+ *     [--debut=AAAA-MM-JJ] [--auteur=email-admin] [--pregenerer=7] [--simulation-dms=import-dms-pdv.csv] [--zones-fichier] [--apply]
+ *   --zones-fichier : tournée et périmètre limités aux zones (colonne Zone) du merchandiser.
  *   node scripts/affecter-merch-dms.mjs --retour=…/retour.json [--apply]
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -54,6 +55,7 @@ const pdvSupplementaires = simulationDms
 const res = simulerMerchDms(classeurDms, classeurMails, donnees, {
   debut: arg('debut', null),
   pregenerer: nombre('pregenerer', 0),
+  zonesFichier: process.argv.includes('--zones-fichier'),
   auteurId,
   nomFichier: basename(fichierDms),
   pdvSupplementaires,

@@ -135,9 +135,9 @@ export function lireDmsClasseur(wb, { seuilDepot = 0, nomFichier = 'l\'export DM
   const C = {
     region: col('distributor_region'), distCode: col('distributor_code'), distributeur: col('distributor_name'),
     vendeurCode: col('salesman_code'), vendeur: col('salesman_name'), code: col('customer_code'), nom: col('customer_name'),
-    rue: col('address1'), quartier: col('address2'), district: col('address3'), lat: col('latitude'), lng: col('longitude'),
+    rue: col('address1'), quartier: colOpt('address2'), district: col('address3'), lat: col('latitude'), lng: col('longitude'),
     contact: col('contact_person'), sousCanal: col('local_sub_channel_name'), creeLe: colOpt('created_date'),
-    zone: colOpt('Zone'), merch: colOpt('Merchandiseur'),
+    zone: colOpt('Zone'), merch: colOpt('Merchandiseur'), emailMerch: colOpt('Email merchandiseur'),
   }
 
   let lignesDms = 0
@@ -155,6 +155,7 @@ export function lireDmsClasseur(wb, { seuilDepot = 0, nomFichier = 'l\'export DM
       c.vendeursDetail.push({ nom: v('vendeur'), code: v('vendeurCode'), distributeur: v('distributeur') })
       if (!c.zone) c.zone = v('zone')
       if (!c.merch) c.merch = v('merch')
+      if (!c.emailMerch) c.emailMerch = v('emailMerch').toLowerCase()
       return
     }
     parCode.set(v('code'), {
@@ -163,7 +164,7 @@ export function lireDmsClasseur(wb, { seuilDepot = 0, nomFichier = 'l\'export DM
       // Vendeur (SSF) par ligne, pour le routing SSF : nom seul, code, distributeur.
       vendeursDetail: [{ nom: v('vendeur'), code: v('vendeurCode'), distributeur: v('distributeur') }],
       rue: v('rue'), quartier: v('quartier'), district: v('district'), sousCanal: v('sousCanal'),
-      lat: Number(v('lat')), lng: Number(v('lng')), zone: v('zone'), merch: v('merch'),
+      lat: Number(v('lat')), lng: Number(v('lng')), zone: v('zone'), merch: v('merch'), emailMerch: v('emailMerch').toLowerCase(),
     })
   })
 
@@ -193,6 +194,55 @@ export function lireDmsClasseur(wb, { seuilDepot = 0, nomFichier = 'l\'export DM
   }
 
   return { lignesDms, clients }
+}
+
+// ---------- Référentiel des territoires ----------
+
+export const TERRITOIRE_GAGNOA = 'GAGNOA'
+export const REGION_PAR_SOUS_REGION = { SOUTH1: 'ABIDJAN 1', SOUTH2: 'ABIDJAN 2', CNE: 'CNE', WEST: 'CNO' }
+
+/**
+ * Territoires vus depuis les PDV : code d'un libellé `pdv.zone`, et pour chaque
+ * code le libellé et la région que portent déjà la plupart de ses PDV (sinon le
+ * nom du référentiel). Les PDV de Gagnoa portent « GAGNOA », libellé commun aux
+ * territoires GAG 1 et GAG 2. Partagé par l'import DMS et l'affectation DMS.
+ * `pdvs` : PDV actifs ({ zone, territory_code, region }).
+ */
+export function referentielTerritoires(territoires, alias, pdvs, { regionExclue = 'MODERN TRADE' } = {}) {
+  const terrParCode = new Map(territoires.map(t => [t.code, t]))
+  const codeParNom = new Map(territoires.map(t => [norm(t.nom), t.code]))
+  const codeParAlias = new Map(alias.map(a => [norm(a.alias), a.territoire_code]))
+  const codeDeZone = (zone, territoryCode) => {
+    if (territoryCode && terrParCode.has(territoryCode)) return territoryCode
+    const n = norm(zone)
+    if (!n) return null
+    return codeParAlias.get(n) || codeParNom.get(n) || (n === TERRITOIRE_GAGNOA ? TERRITOIRE_GAGNOA : null)
+  }
+  const dominant = (valeurs) => {
+    const m = new Map()
+    valeurs.filter(Boolean).forEach(v => m.set(v, (m.get(v) || 0) + 1))
+    return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] || null
+  }
+  const parCode = new Map()
+  for (const p of pdvs) {
+    const code = codeDeZone(p.zone, p.territory_code)
+    if (!code || p.region === regionExclue) continue
+    if (!parCode.has(code)) parCode.set(code, [])
+    parCode.get(code).push(p)
+  }
+  const libelleParCode = new Map()
+  const regionParCode = new Map()
+  for (const code of [...terrParCode.keys(), TERRITOIRE_GAGNOA]) {
+    const siens = parCode.get(code) || []
+    const t = terrParCode.get(code)
+    libelleParCode.set(code, dominant(siens.map(p => p.zone)) || (t ? t.nom.toUpperCase() : code))
+    regionParCode.set(code, dominant(siens.map(p => p.region)) || (t ? REGION_PAR_SOUS_REGION[t.sous_region_code] : 'CNO'))
+  }
+  for (const code of ['GAG 1', 'GAG 2']) {
+    libelleParCode.set(code, libelleParCode.get(TERRITOIRE_GAGNOA))
+    regionParCode.set(code, regionParCode.get(TERRITOIRE_GAGNOA))
+  }
+  return { codeParNom, codeDeZone, libelleParCode, regionParCode }
 }
 
 // ---------- Rapprochement ----------
