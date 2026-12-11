@@ -196,6 +196,55 @@ export function lireDmsClasseur(wb, { seuilDepot = 0, nomFichier = 'l\'export DM
   return { lignesDms, clients }
 }
 
+// ---------- Référentiel des territoires ----------
+
+export const TERRITOIRE_GAGNOA = 'GAGNOA'
+export const REGION_PAR_SOUS_REGION = { SOUTH1: 'ABIDJAN 1', SOUTH2: 'ABIDJAN 2', CNE: 'CNE', WEST: 'CNO' }
+
+/**
+ * Territoires vus depuis les PDV : code d'un libellé `pdv.zone`, et pour chaque
+ * code le libellé et la région que portent déjà la plupart de ses PDV (sinon le
+ * nom du référentiel). Les PDV de Gagnoa portent « GAGNOA », libellé commun aux
+ * territoires GAG 1 et GAG 2. Partagé par l'import DMS et l'affectation DMS.
+ * `pdvs` : PDV actifs ({ zone, territory_code, region }).
+ */
+export function referentielTerritoires(territoires, alias, pdvs, { regionExclue = 'MODERN TRADE' } = {}) {
+  const terrParCode = new Map(territoires.map(t => [t.code, t]))
+  const codeParNom = new Map(territoires.map(t => [norm(t.nom), t.code]))
+  const codeParAlias = new Map(alias.map(a => [norm(a.alias), a.territoire_code]))
+  const codeDeZone = (zone, territoryCode) => {
+    if (territoryCode && terrParCode.has(territoryCode)) return territoryCode
+    const n = norm(zone)
+    if (!n) return null
+    return codeParAlias.get(n) || codeParNom.get(n) || (n === TERRITOIRE_GAGNOA ? TERRITOIRE_GAGNOA : null)
+  }
+  const dominant = (valeurs) => {
+    const m = new Map()
+    valeurs.filter(Boolean).forEach(v => m.set(v, (m.get(v) || 0) + 1))
+    return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] || null
+  }
+  const parCode = new Map()
+  for (const p of pdvs) {
+    const code = codeDeZone(p.zone, p.territory_code)
+    if (!code || p.region === regionExclue) continue
+    if (!parCode.has(code)) parCode.set(code, [])
+    parCode.get(code).push(p)
+  }
+  const libelleParCode = new Map()
+  const regionParCode = new Map()
+  for (const code of [...terrParCode.keys(), TERRITOIRE_GAGNOA]) {
+    const siens = parCode.get(code) || []
+    const t = terrParCode.get(code)
+    libelleParCode.set(code, dominant(siens.map(p => p.zone)) || (t ? t.nom.toUpperCase() : code))
+    regionParCode.set(code, dominant(siens.map(p => p.region)) || (t ? REGION_PAR_SOUS_REGION[t.sous_region_code] : 'CNO'))
+  }
+  for (const code of ['GAG 1', 'GAG 2']) {
+    libelleParCode.set(code, libelleParCode.get(TERRITOIRE_GAGNOA))
+    regionParCode.set(code, regionParCode.get(TERRITOIRE_GAGNOA))
+  }
+  return { codeParNom, codeDeZone, libelleParCode, regionParCode }
+}
+
 // ---------- Rapprochement ----------
 
 /** Grille de ~55 m pour ne comparer que les voisins immédiats. */

@@ -235,6 +235,22 @@ export const estOperationInvalide = (e) => e instanceof OperationInvalide
 // ---------------------------------------------------------------------------
 const ok = ({ error }, quoi) => { if (error) throw new Error(`${quoi} : ${error.message}`) }
 
+/**
+ * Tournées d'une période, jour par jour : une journée de plusieurs milliers de
+ * PDV tient dans le délai d'une requête, la période entière en un seul appel
+ * (materialiser_routings_periode) peut le dépasser. Renvoie le nombre créé.
+ */
+async function genererTourneesParJour(sb, op) {
+  let crees = 0
+  for (let j = new Date(`${op.debut}T12:00:00Z`); j.toISOString().slice(0, 10) <= op.fin; j.setUTCDate(j.getUTCDate() + 1)) {
+    const jour = j.toISOString().slice(0, 10)
+    const { data, error } = await sb.rpc('materialiser_routing_jour', { p_user_id: op.user_id, p_date: jour })
+    if (error) throw new Error(`tournée du ${jour} : ${error.message}`)
+    if (data) crees++
+  }
+  return crees
+}
+
 async function idSsf(sb, ref) {
   if (ref.id) return ref.id
   const { data, error } = await sb.from('ssf').select('id').eq('nom', ref.nom).order('id').limit(1)
@@ -412,16 +428,7 @@ const EXECUTEURS = {
   },
 
   async 'tournees.generer'(sb, op) {
-    // Jour par jour : une journée de plusieurs milliers de PDV tient dans le
-    // délai d'une requête, la période entière en un seul appel peut le dépasser.
-    let crees = 0
-    for (let j = new Date(`${op.debut}T12:00:00Z`); j.toISOString().slice(0, 10) <= op.fin; j.setUTCDate(j.getUTCDate() + 1)) {
-      const jour = j.toISOString().slice(0, 10)
-      const { data, error } = await sb.rpc('materialiser_routing_jour', { p_user_id: op.user_id, p_date: jour })
-      if (error) throw new Error(`génération de la tournée du ${jour} : ${error.message}`)
-      if (data) crees++
-    }
-    return `${crees} tournée(s) générée(s)`
+    return `${await genererTourneesParJour(sb, op)} tournée(s) générée(s)`
   },
 
   async 'pdv.creer'(sb, op) {
@@ -533,9 +540,8 @@ const EXECUTEURS = {
     for (let i = 0; i < intactes.length; i += 200) {
       ok(await sb.from('routings').delete().in('id', intactes.slice(i, i + 200)), 'tournées à venir (suppression)')
     }
-    const { data, error } = await sb.rpc('materialiser_routings_periode', { p_user_id: op.user_id, p_date_debut: op.debut, p_date_fin: op.fin })
-    if (error) throw new Error(`pré-génération : ${error.message}`)
-    return `${intactes.length} tournée(s) à venir recalculée(s), ${data || 0} créée(s)`
+    const crees = await genererTourneesParJour(sb, op)
+    return `${intactes.length} tournée(s) à venir recalculée(s), ${crees} créée(s)`
   },
 }
 
@@ -561,7 +567,7 @@ export const TYPES_OPERATIONS = Object.keys(VALIDATEURS)
 /** Opérations autorisées pour chaque import (écriture ET retour arrière). */
 export const OPERATIONS_PAR_IMPORT = {
   'dms-pdv': ['pdv.creer', 'pdv.maj', 'pdv.supprimer'],
-  'merch-dms': ['profil.perimetre', 'regle_dms.remplacer', 'regle.jours', 'tournees.generer'],
+  'merch-dms': ['pdv.maj', 'profil.perimetre', 'regle_dms.remplacer', 'regle.jours', 'tournees.generer', 'tournees.recalculer'],
   'routing-atom': ['pdv.creer', 'pdv.supprimer', 'visites.importer', 'visites.supprimer'],
   'pdv-atom': ['pdv.creer', 'pdv.gps', 'pdv.maj', 'pdv_atom.enregistrer', 'pdv.supprimer'],
   'ssf-sous-zones': ['ssf.creer', 'ssf_quartier.remplacer', 'regles_ssf.remplacer', 'regle.jours', 'profil.perimetre', 'tournees.recalculer'],

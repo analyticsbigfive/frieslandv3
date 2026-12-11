@@ -14,7 +14,7 @@
  */
 import {
   aGps, apparier, chargerAlias, confiance, csvTexte, distributeurCanonique, haversine, jourIsoLocal, lireDmsClasseur,
-  norm, nouvelIdPdv, paquets, resoudreAlias, toutesLesLignes,
+  norm, nouvelIdPdv, paquets, referentielTerritoires, resoudreAlias, TERRITOIRE_GAGNOA, toutesLesLignes,
 } from '../commun.mjs'
 
 const RAYON_ZONE_M = 1500 // voisins qui votent pour le territoire
@@ -22,8 +22,7 @@ const NB_VOISINS = 7
 const RAYON_QUARTIER_M = 500
 const MT = 'MODERN TRADE'
 const TYPE_DEFAUT = 'Boutique C'
-const GAGNOA = 'GAGNOA'
-const REGION_PAR_SOUS_REGION = { SOUTH1: 'ABIDJAN 1', SOUTH2: 'ABIDJAN 2', CNE: 'CNE', WEST: 'CNO' }
+const GAGNOA = TERRITOIRE_GAGNOA
 
 export async function chargerDonneesDmsPdv(sb, { onEtape, toutes = toutesLesLignes } = {}) {
   onEtape?.('PDV existants')
@@ -53,41 +52,9 @@ export function simulerDmsPdv(classeur, donnees, options = {}) {
   const { lignesDms, clients } = lireDmsClasseur(classeur, { seuilDepot, nomFichier })
 
   // ---------- Référentiel géographique ----------
-  const terrParCode = new Map(territoires.map(t => [t.code, t]))
-  const codeParNom = new Map(territoires.map(t => [norm(t.nom), t.code]))
-  const codeParAlias = new Map(alias.map(a => [norm(a.alias), a.territoire_code]))
-  const codeDeZone = (zone, territoryCode) => {
-    if (territoryCode && terrParCode.has(territoryCode)) return territoryCode
-    const n = norm(zone)
-    if (!n) return null
-    return codeParAlias.get(n) || codeParNom.get(n) || (n === GAGNOA ? GAGNOA : null)
-  }
   const existants = pdvs.filter(p => p.is_active !== false)
+  const { codeParNom, codeDeZone, libelleParCode, regionParCode } = referentielTerritoires(territoires, alias, existants, { regionExclue: MT })
   for (const p of existants) p._code = codeDeZone(p.zone, p.territory_code)
-
-  const dominant = (valeurs) => {
-    const m = new Map()
-    valeurs.filter(Boolean).forEach(v => m.set(v, (m.get(v) || 0) + 1))
-    return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] || null
-  }
-  const libelleParCode = new Map()
-  const regionParCode = new Map()
-  const parCode = new Map()
-  for (const p of existants) {
-    if (!p._code || p.region === MT) continue
-    if (!parCode.has(p._code)) parCode.set(p._code, [])
-    parCode.get(p._code).push(p)
-  }
-  for (const code of [...terrParCode.keys(), GAGNOA]) {
-    const siens = parCode.get(code) || []
-    const t = terrParCode.get(code)
-    libelleParCode.set(code, dominant(siens.map(p => p.zone)) || (t ? t.nom.toUpperCase() : code))
-    regionParCode.set(code, dominant(siens.map(p => p.region)) || (t ? REGION_PAR_SOUS_REGION[t.sous_region_code] : 'CNO'))
-  }
-  for (const code of ['GAG 1', 'GAG 2']) {
-    libelleParCode.set(code, libelleParCode.get(GAGNOA))
-    regionParCode.set(code, regionParCode.get(GAGNOA))
-  }
 
   // Grille ~1,1 km sur les PDV existants rattachés à un territoire.
   const PAS = 0.01
