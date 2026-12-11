@@ -47,4 +47,34 @@ describe('affectation DMS : export sans address2, compte par e-mail', () => {
     expect(res.resume).toMatchObject({ affectes: 0, sansCompte: 1 })
     expect(res.operations).toEqual([])
   })
+  describe('option zonesFichier', () => {
+    const d = () => {
+      const x = donnees([profil('11111111-1111-1111-1111-111111111111', 'padie@exemple.ci', 'COULIBALY PADIE')])
+      // C2 : client du fichier « Korhogo » dont le PDV est rangé à Yopougon en base.
+      x.pdvClients.push({ pdv_id: 'P2', mdm: 'C2', zone: 'YOPOUGON 4', quartier: 'Q9', geolocation_lat: 5.3, geolocation_lng: -4.0 })
+      return x
+    }
+    const wb = () => classeur(E, [ligne('C1', 'Padié', 'padie@exemple.ci'), ligne('C2', 'Padié', 'padie@exemple.ci')])
+    it('PDV hors zone du fichier : hors tournée, hors périmètre, listé', () => {
+      const res = simulerMerchDms(wb(), null, d(), { debut: '2026-12-14', zonesFichier: true })
+      const ops = res.operations as any[]
+      expect(ops.find(o => o.type === 'profil.perimetre').territoires_assignes).toEqual(['KORHOGO'])
+      expect(ops.find(o => o.type === 'regle_dms.remplacer').regle.pdv_ids).toEqual(['P1'])
+      expect(res.resume.horsZones).toBe(1)
+      expect(res.csv['pdv-hors-zones.csv']).toContain('YOPOUGON 4')
+    })
+    it('« GAGNOA » en base vaut pour « Gagnoa 1 » du fichier', () => {
+      const x = d()
+      x.pdvClients[0].zone = 'GAGNOA'
+      const l = ligne('C1', 'Padié', 'padie@exemple.ci'); l[13] = 'Gagnoa 1'
+      const res = simulerMerchDms(classeur(E, [l]), null, x, { debut: '2026-12-14', zonesFichier: true })
+      expect(res.resume.horsZones).toBe(0)
+      expect((res.operations as any[])[0].territoires_assignes).toEqual(['GAGNOA'])
+    })
+    it('sans l’option : comportement d’avant, les deux PDV gardés', () => {
+      const res = simulerMerchDms(wb(), null, d(), { debut: '2026-12-14' })
+      expect((res.operations as any[]).find(o => o.type === 'regle_dms.remplacer').regle.pdv_ids.sort()).toEqual(['P1', 'P2'])
+      expect(res.csv['pdv-hors-zones.csv']).toBeUndefined()
+    })
+  })
 })

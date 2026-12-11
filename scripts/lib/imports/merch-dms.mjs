@@ -14,6 +14,9 @@
  *    dans l'ordre du plus proche voisin ; mode quota pour un compte Atom ;
  *    jours lundi → samedi sauf ceux déjà couverts par des règles SSF.
  *
+ * Option zonesFichier (fichiers par zone, ex. Nord) : seuls les PDV rangés dans
+ * les zones que le fichier donne au merchandiser entrent en tournée et en périmètre.
+ *
  * Les PDV d'un client sont retrouvés par `pdv.mdm` (import DMS appliqué avant).
  * Module pur : simulation → { resume, rapport, csv, operations, retour, bloquants }.
  */
@@ -155,6 +158,17 @@ export function simulerMerchDms(classeurDms, classeurMails, donnees, options = {
 
   for (const m of merchs) {
     m.pdvs = m.clients.map(c => pdvParMdm.get(c.code)).filter(Boolean)
+    // Option zonesFichier : un PDV rangé en base hors des zones que le fichier
+    // donne à ce merchandiser sort de la tournée, et n'élargit pas son périmètre
+    // (sinon un seul client mal placé lui ouvre un territoire entier).
+    // « GAGNOA » en base vaut pour « Gagnoa 1 » et « Gagnoa 2 » du fichier.
+    m.horsZones = []
+    if (options.zonesFichier && m.zonesFichier.length) {
+      const zs = m.zonesFichier.map(norm)
+      const dansZones = p => !p.zone || zs.some(z => z === norm(p.zone) || z.startsWith(`${norm(p.zone)} `))
+      m.horsZones = m.clients.map(c => ({ c, p: pdvParMdm.get(c.code) })).filter(x => x.p && !dansZones(x.p))
+      m.pdvs = m.pdvs.filter(dansZones)
+    }
     m.manquants = m.clients.filter(c => !pdvParMdm.has(c.code))
     const parZone = new Map()
     m.pdvs.forEach(p => { if (p.zone) parZone.set(p.zone, (parZone.get(p.zone) || 0) + 1) })
@@ -234,6 +248,7 @@ export function simulerMerchDms(classeurDms, classeurMails, donnees, options = {
     }
     const perdus = m.pdvs.length ? m.territoiresAvant.filter(t => !m.territoires.includes(t)) : []
     if (perdus.length) anomalies.push(`**${m.nomFichier}** : territoire(s) retiré(s) du périmètre : ${perdus.join(', ')}.`)
+    if (m.horsZones.length) anomalies.push(`**${m.nomFichier}** : ${m.horsZones.length} PDV rangés hors de ses zones (${liste([...new Set(m.horsZones.map(x => x.p.zone))])}) — retirés de la tournée, voir pdv-hors-zones.csv.`)
     if (m.sansZone.length) anomalies.push(`**${m.nomFichier}** : ${m.sansZone.length} PDV sans territoire, invisibles du terrain.`)
     if (mails.length && !m.mail) anomalies.push(`**${m.nomFichier}** : compte ${m.profil.email} absent du fichier des mails.`)
     else if (m.mail?.nom && cleNom(m.mail.nom) !== cleNom(m.nomFichier)) anomalies.push(`**${m.nomFichier}** : le fichier des mails donne « ${m.mail.nom} » pour ${m.profil.email} (${m.mail.commune}).`)
@@ -270,9 +285,13 @@ Bouton « Annuler le lot » (Admin › Imports terrain) ou \`--retour=<fichier>\
     'affectation-merch-dms.csv': csvTexte(['Merchandiser (fichier)', 'Compte', 'Clients', 'PDV en tournée', 'Sans GPS', 'Territoires avant', 'Territoires', 'Quartiers', 'Visibles avant', 'Visibles après', 'Règle'],
       merchs.map(m => [m.nomFichier, m.profil?.email || '', m.clients.length, m.pdvs.length, m.sansGps.length, m.territoiresAvant.join(' / '), m.territoires.join(' / '), m.quartiers.length, m.nbVisiblesAvant, m.nbVisibles, m.label])),
   }
+  if (options.zonesFichier) {
+    csv['pdv-hors-zones.csv'] = csvTexte(['Merchandiser (fichier)', 'Code client', 'Client', 'Zone du fichier', 'PDV', 'Territoire du PDV en base'],
+      merchs.flatMap(m => m.horsZones.map(({ c, p }) => [m.nomFichier, c.code, c.nom, c.zone, p.pdv_id, p.zone])))
+  }
   const resume = {
     clients: affectes.length, merchandisers: merchs.length, affectes: merchs.filter(m => m.profil && m.pdvs.length).length,
-    sansCompte: merchs.filter(m => !m.profil).length, bloquants: bloquants.length, operations: operations.length,
+    sansCompte: merchs.filter(m => !m.profil).length, horsZones: merchs.reduce((n, m) => n + m.horsZones.length, 0), bloquants: bloquants.length, operations: operations.length,
   }
   return { resume, rapport, csv, operations, retour, bloquants }
 }
