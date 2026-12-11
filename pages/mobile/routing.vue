@@ -86,6 +86,37 @@
                 {{ rp.pdv?.zone || '' }}{{ rp.pdv?.quartier ? ` — ${rp.pdv.quartier}` : '' }}
               </p>
               <p v-if="rp.pdv?.adressage" class="text-xs text-gray-400">{{ rp.pdv.adressage }}</p>
+              <!-- Repères pour trouver la boutique : photo de la devanture, itinéraire GPS. -->
+              <div
+                v-if="(rp.status === 'pending' || rp.status === 'in_progress') && (photoVisible(rp) || lienItineraire(rp.pdv))"
+                class="mt-2 flex items-center gap-2"
+              >
+                <button
+                  v-if="photoVisible(rp)"
+                  type="button"
+                  class="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 ring-1 ring-gray-200 dark:bg-gray-800 dark:ring-gray-700"
+                  :aria-label="`Voir la photo de ${libellePdv(rp)}`"
+                  @click="ouvrirPhoto(rp)"
+                >
+                  <img
+                    :src="photoPdv(rp.pdv) || ''"
+                    alt=""
+                    loading="lazy"
+                    class="h-full w-full object-cover"
+                    @error="photosEnErreur.add(rp.id)"
+                  >
+                </button>
+                <UButton
+                  v-if="lienItineraire(rp.pdv)"
+                  size="xs"
+                  variant="soft"
+                  color="blue"
+                  icon="i-heroicons-map"
+                  @click="ouvrirItineraire(rp)"
+                >
+                  Itinéraire
+                </UButton>
+              </div>
               <!-- Visite ajoutée (visite libre, pushcart trouvé) qui ne compte pas : on dit pourquoi. -->
               <p v-for="r in remarquesVisiteLibre(rp.objectifs)" :key="r" class="mt-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">{{ r }}</p>
               <span
@@ -198,6 +229,33 @@
       </div>
     </UModal>
 
+    <!-- Photo de la devanture en grand -->
+    <UModal v-model="showPhoto">
+      <div class="p-4 space-y-3">
+        <div class="flex items-start justify-between gap-3">
+          <h3 class="font-bold text-gray-900 dark:text-gray-100">{{ photoRp ? libellePdv(photoRp) : '' }}</h3>
+          <UButton aria-label="Fermer" color="gray" variant="ghost" size="xs" icon="i-heroicons-x-mark" @click="showPhoto = false" />
+        </div>
+        <img
+          v-if="photoRp && photoPdv(photoRp.pdv)"
+          :src="photoPdv(photoRp.pdv) || ''"
+          :alt="`Devanture de ${libellePdv(photoRp)}`"
+          class="max-h-[70vh] w-full rounded-lg bg-gray-100 object-contain dark:bg-gray-800"
+        >
+        <p v-if="photoRp?.pdv?.adressage" class="text-sm text-gray-500 dark:text-gray-400">{{ photoRp.pdv.adressage }}</p>
+        <UButton
+          v-if="photoRp && lienItineraire(photoRp.pdv)"
+          block
+          variant="soft"
+          color="blue"
+          icon="i-heroicons-map"
+          @click="ouvrirItineraire(photoRp)"
+        >
+          Itinéraire
+        </UButton>
+      </div>
+    </UModal>
+
     <!-- PDV fermé : photos de la devanture obligatoires -->
     <PdvFermetureModal
       v-if="fermetureRp"
@@ -230,6 +288,7 @@
 import { libellePdv } from '~/utils/libellePdv'
 import { remarquesVisiteLibre } from '~/utils/visiteLibre'
 import { etapeFermee } from '~/utils/fermeturePdv'
+import { photoPdv, lienItineraire } from '~/utils/reperePdv'
 import type { RoutingPDV } from '~/types'
 
 // La tournée est un geste d'écriture (démarrage de mission, saut de PDV,
@@ -315,6 +374,22 @@ function missionMenuItems(rp: RoutingPDV) {
     icon: 'i-heroicons-check',
     click: () => handleCompleteDirect(rp),
   }, fermee]]
+}
+
+// Repères terrain : photo de la devanture (agrandie au toucher), itinéraire GPS.
+const photosEnErreur = reactive(new Set<string>())
+const photoRp = ref<RoutingPDV | null>(null)
+const showPhoto = ref(false)
+function photoVisible(rp: RoutingPDV) {
+  return !!photoPdv(rp.pdv) && !photosEnErreur.has(rp.id)
+}
+function ouvrirPhoto(rp: RoutingPDV) {
+  photoRp.value = rp
+  showPhoto.value = true
+}
+function ouvrirItineraire(rp: RoutingPDV) {
+  const url = lienItineraire(rp.pdv)
+  if (url) window.open(url, '_blank')
 }
 
 const fermetureRp = ref<RoutingPDV | null>(null)
