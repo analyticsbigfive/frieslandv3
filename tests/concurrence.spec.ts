@@ -5,6 +5,8 @@ import {
   agregerConcurrents,
   grouperMarquesParFamille,
   MARQUES_CONCURRENTES_DEFAUT,
+  champsManquantsConcurrentLibre,
+  concurrentLibreIncomplet,
 } from '../utils/concurrence'
 
 // Le client a exigé la saisie libre du nom d'un nouveau concurrent ET une
@@ -264,5 +266,30 @@ describe('agregerSignalementsConcurrents — famille proposée', () => {
       { nom: 'Milko', pdv_id: 'C', date_visite: '2026-11-01', famille: 'evap' },
     ], [])
     expect(r[0].familles).toEqual(['evap', 'scm'])
+  })
+})
+
+// 1.0.22 : un concurrent saisi librement exige un nom, une catégorie et une photo.
+describe('concurrentLibreIncomplet', () => {
+  const complet = { nom: 'Cowmilk', categorie: 'evap', photo_url: 'https://x/c.jpg' }
+
+  it('liste les champs manquants', () => {
+    expect(champsManquantsConcurrentLibre({ nom: ' ' })).toEqual(['nom', 'catégorie', 'photo'])
+    expect(champsManquantsConcurrentLibre({ nom: 'Cowmilk', categorie: 'scm' })).toEqual(['photo'])
+    expect(champsManquantsConcurrentLibre(complet)).toEqual([])
+  })
+
+  it('renvoie le premier concurrent incomplet', () => {
+    const r = concurrentLibreIncomplet({ presence_concurrents: true, autres: [complet, { nom: 'Lait X', photo_url: 'u' }] } as any)
+    expect(r).toEqual({ index: 1, manquants: ['catégorie'] })
+  })
+
+  it('ignore les concurrents libres si « Présence de concurrents » est à Non', () => {
+    expect(concurrentLibreIncomplet({ presence_concurrents: false, autres: [{ nom: '' }] } as any)).toBeNull()
+  })
+
+  it('accepte une étape sans concurrent libre', () => {
+    expect(concurrentLibreIncomplet({ presence_concurrents: true, autres: [] } as any)).toBeNull()
+    expect(concurrentLibreIncomplet({ presence_concurrents: true, autres: [complet] } as any)).toBeNull()
   })
 })

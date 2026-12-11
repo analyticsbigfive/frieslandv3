@@ -26,7 +26,7 @@
           variant="outline"
           @click="copierLien"
         >
-          Copier le lien de l'APK
+          Copier le lien de mise à jour
         </UButton>
         <UButton v-if="authStore.isAdmin && versionApp" icon="i-heroicons-pencil-square" variant="outline" @click="ouvrirVersionMin">
           Modifier la version minimale

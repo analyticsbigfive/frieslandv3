@@ -6,8 +6,10 @@
 //      boucle sur l'écran de mise à jour ;
 //   2. remplace le lien stable friesland-bonnet-rouge-latest.apk ;
 //   3. enregistre la version disponible (bandeau « nouvelle version » dans
-//      l'app 1.0.12+) et, si demandé, la rend obligatoire (version minimale).
-import { lireManifesteApk, nomFichierApk, NOM_APK_LATEST, PACKAGE_APP } from '~/utils/apkManifest'
+//      l'app 1.0.12+) et, si demandé, la rend obligatoire (version minimale) ;
+//   4. règle le lien du bouton de mise à jour de l'app : Play Store (défaut,
+//      body.lien = 'play') ou APK direct (body.lien = 'apk').
+import { lireManifesteApk, nomFichierApk, NOM_APK_LATEST, PACKAGE_APP, URL_PLAY_STORE } from '~/utils/apkManifest'
 
 export default defineEventHandler(async (event) => {
   const service = getServiceClient(event)
@@ -18,6 +20,10 @@ export default defineEventHandler(async (event) => {
   const versionCode = Number(body?.versionCode)
   const obligatoire = body?.obligatoire === true
   const message = String(body?.message || '').trim() || null
+  // Lien du bouton de mise à jour. Play par défaut : la plupart des téléphones
+  // viennent de Play, et l'APK direct ne s'installe pas par-dessus (clés de
+  // signature différentes).
+  const lien: 'play' | 'apk' = body?.lien === 'apk' ? 'apk' : 'play'
   if (!/^\d+\.\d+\.\d+$/.test(versionName) || !Number.isInteger(versionCode) || versionCode < 1) {
     throw apiError(400, 'Version invalide')
   }
@@ -47,7 +53,7 @@ export default defineEventHandler(async (event) => {
   const url = bucket.getPublicUrl(NOM_APK_LATEST).data.publicUrl
 
   // 3. Version disponible / obligatoire.
-  const base: Record<string, any> = { plateforme: 'android', url_telechargement: url, updated_at: new Date().toISOString() }
+  const base: Record<string, any> = { plateforme: 'android', url_telechargement: lien === 'play' ? URL_PLAY_STORE : url, updated_at: new Date().toISOString() }
   if (obligatoire) Object.assign(base, { version_code_min: versionCode, version_nom_min: versionName, message })
   let { error: eVersion } = await service.from('version_app')
     .upsert({ ...base, version_code_dispo: versionCode, version_nom_dispo: versionName }, { onConflict: 'plateforme' })
@@ -57,5 +63,5 @@ export default defineEventHandler(async (event) => {
   }
   if (eVersion) throw apiError(500, `version_app : ${eVersion.message}`)
 
-  return { url, versionCode, versionName, obligatoire, fichier: chemin }
+  return { url, lienMiseAJour: base.url_telechargement, versionCode, versionName, obligatoire, fichier: chemin }
 })

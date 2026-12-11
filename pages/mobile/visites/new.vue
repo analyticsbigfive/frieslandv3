@@ -360,6 +360,32 @@
               <ToggleYesNo v-model="form.actions[action.key]" />
             </div>
           </div>
+          <!-- Déploiement : ce qui a été posé ou commandé PENDANT la visite (facultatif). -->
+          <div class="bg-white dark:bg-gray-800 rounded-xl p-4 space-y-3 shadow-sm">
+            <div>
+              <h3 class="text-sm font-bold text-gray-800 dark:text-gray-100">Déploiement</h3>
+              <p class="text-xs text-gray-400">Ce que vous avez posé ou fait commander aujourd'hui. Laissez à 0 si rien.</p>
+            </div>
+            <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Matériel posé<span v-if="totalPoses"> · {{ totalPoses }}</span></p>
+            <div v-for="el in ELEMENTS_POSE" :key="el.cle" class="flex items-center justify-between gap-3">
+              <span class="text-sm text-gray-700 dark:text-gray-200">{{ el.libelle }}</span>
+              <div class="flex items-center gap-2">
+                <UButton icon="i-heroicons-minus" color="gray" variant="soft" size="sm" :aria-label="`Retirer une pose ${el.libelle}`" @click="ajusterPose(el.cle, -1)" />
+                <UInput v-model.number="form.deploiement.poses[el.cle]" type="number" inputmode="numeric" min="0" class="w-16" :ui="{ base: 'text-center' }" placeholder="0" />
+                <UButton icon="i-heroicons-plus" color="gray" variant="soft" size="sm" :aria-label="`Ajouter une pose ${el.libelle}`" @click="ajusterPose(el.cle, 1)" />
+              </div>
+            </div>
+            <div class="border-t border-gray-100 dark:border-gray-700 pt-3 space-y-3">
+              <div v-for="c in COMPTEURS_DEPLOIEMENT" :key="c.key" class="flex items-center justify-between gap-3">
+                <span class="text-sm text-gray-700 dark:text-gray-200">{{ c.label }}</span>
+                <div class="flex items-center gap-2">
+                  <UButton icon="i-heroicons-minus" color="gray" variant="soft" size="sm" :aria-label="`${c.label} : moins un`" @click="ajusterCompteur(c.key, -1)" />
+                  <UInput v-model.number="form.deploiement[c.key]" type="number" inputmode="numeric" min="0" class="w-16" :ui="{ base: 'text-center' }" placeholder="0" />
+                  <UButton icon="i-heroicons-plus" color="gray" variant="soft" size="sm" :aria-label="`${c.label} : plus un`" @click="ajusterCompteur(c.key, 1)" />
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="bg-white dark:bg-gray-800 rounded-xl p-4 space-y-2 shadow-sm">
             <h3 class="text-sm font-bold text-gray-800 dark:text-gray-100">Commentaire</h3>
             <p class="text-xs text-gray-400">Remarques libres : propriétaire absent, rupture signalée, promesse de commande…</p>
@@ -535,12 +561,13 @@
 import { getDefaultVisiteData } from '~/types'
 import type { PDV, VisiteData, VisiteConcurrence, VisiteActions } from '~/types'
 import { getSkus, quantityToLegacyStatus, categoryPresent, categoriesFormulaire, type ProductCategoryDef } from '~/utils/products'
-import { statutMarqueDerive } from '~/utils/concurrence'
+import { statutMarqueDerive, concurrentLibreIncomplet } from '~/utils/concurrence'
 import { estMerchandiserProgramme } from '~/utils/agences'
 import { bornesDuMois, messageDejaVu } from '~/utils/dejaVuCeMois'
 import { toIsoJour } from '~/utils/periode'
 import { CATEGORIES_RELEVE, categorieRenseignee } from '~/utils/visiteCompletude'
 import { ssfDuJour, pdvDansSousZone, libelleSousZone } from '~/utils/ssfTerrain'
+import { ELEMENTS_POSE, deploiementVide, nettoyerDeploiement, entierPositif } from '~/utils/deploiement'
 import { describeSupabaseError, estErreurReseau } from '~/utils/supabaseErrors'
 import type { WizardStep } from '~/components/FormWizard.vue'
 import type { PositionVisite } from '~/composables/useGpsVisite'
@@ -648,18 +675,39 @@ const wizardSteps = computed<WizardStep[]>(() =>
   filtrerCategoriesReleve(ALL_WIZARD_STEPS.value, s => s.key).map(s =>
     clesCategoriesProduits.value.has(s.key) || (CATEGORIES_RELEVE as readonly string[]).includes(s.key)
       ? { ...s, validate: () => categorieRenseignee((form.produits as any)[s.key]) }
-      : s,
+      : s.key === 'concurrence'
+        ? { ...s, validate: () => !concurrentLibreIncomplet(form.concurrence) }
+        : s,
   ),
 )
 
 // Le wizard bloque la sortie de l'étape ; c'est ici qu'on dit pourquoi.
 function onEtapeIncomplete(step: WizardStep) {
+  if (step.key === 'concurrence') {
+    signalerConcurrentIncomplet()
+    return
+  }
   toast.add({
     title: `${step.label} : quantités manquantes`,
     description: 'Saisissez au moins un produit. Une quantité à 0 vaut « rupture » et suffit.',
     color: 'orange',
     icon: 'i-heroicons-exclamation-triangle',
   })
+}
+
+// 1.0.22 : nom, catégorie et photo obligatoires pour un concurrent saisi librement.
+function signalerConcurrentIncomplet(): boolean {
+  const incomplet = concurrentLibreIncomplet(form.concurrence)
+  if (!incomplet) return false
+  const c = form.concurrence.autres?.[incomplet.index]
+  const qui = String(c?.nom || '').trim() || `n° ${incomplet.index + 1}`
+  toast.add({
+    title: `Concurrent ${qui} : ${incomplet.manquants.join(', ')} manquant${incomplet.manquants.length > 1 ? 's' : ''}`,
+    description: 'Pour chaque autre concurrent signalé, le nom, la catégorie et la photo sont obligatoires.',
+    color: 'orange',
+    icon: 'i-heroicons-exclamation-triangle',
+  })
+  return true
 }
 
 // Form state
@@ -671,6 +719,8 @@ const form = reactive({
   concurrence: defaultData.concurrence,
   visibilite: defaultData.visibilite,
   actions: defaultData.actions,
+  // Poses, affiches, branding, cartons (facultatif, utils/deploiement.ts).
+  deploiement: deploiementVide(),
   commentaires: '',
   images: [] as File[],
   // SSF de la visite (Atom) : id de la liste, ou nom saisi (« autre »).
@@ -790,6 +840,7 @@ function saveDraft() {
       concurrence: form.concurrence,
       visibilite: form.visibilite,
       actions: form.actions,
+      deploiement: form.deploiement,
       commentaires: form.commentaires,
       ssf_id: form.ssf_id,
       ssf_brut: form.ssf_brut,
@@ -819,6 +870,7 @@ function restoreDraft() {
     if (draft.concurrence) { form.concurrence = draft.concurrence; initialiserDefautsConcurrence() }
     if (draft.visibilite) form.visibilite = draft.visibilite
     if (draft.actions) form.actions = draft.actions
+    if (draft.deploiement && typeof draft.deploiement === 'object') form.deploiement = { ...deploiementVide(), ...draft.deploiement, poses: { ...(draft.deploiement.poses || {}) } }
     if (typeof draft.commentaires === 'string') form.commentaires = draft.commentaires
     if ('ssf_id' in draft) form.ssf_id = typeof draft.ssf_id === 'number' ? draft.ssf_id : null
     if (typeof draft.ssf_brut === 'string') form.ssf_brut = draft.ssf_brut
@@ -1001,6 +1053,20 @@ const actionItems: { key: keyof VisiteActions; label: string }[] = [
   { key: 'pose_materiel_visibilite', label: 'Pose matériel de visibilité' },
 ]
 
+// Déploiement : saisie en nombres, un champ vide vaut 0.
+const totalPoses = computed(() => ELEMENTS_POSE.reduce((n, e) => n + entierPositif(form.deploiement.poses[e.cle]), 0))
+const COMPTEURS_DEPLOIEMENT = [
+  { key: 'affiches', label: 'Affiches posées' },
+  { key: 'branding', label: 'Branding réalisé' },
+  { key: 'cartons', label: 'Cartons commandés' },
+] as const
+function ajusterPose(cle: typeof ELEMENTS_POSE[number]['cle'], delta: number) {
+  form.deploiement.poses[cle] = Math.max(0, entierPositif(form.deploiement.poses[cle]) + delta)
+}
+function ajusterCompteur(cle: typeof COMPTEURS_DEPLOIEMENT[number]['key'], delta: number) {
+  form.deploiement[cle] = Math.max(0, entierPositif(form.deploiement[cle]) + delta)
+}
+
 const { fetchElements: fetchVisibilityElements, forPdv, visibilitySegmentForPdv } = useVisibilityStandards()
 const { typePdvLabel, fetchTypePdvLabels } = useTypePdvLabels()
 const selectedPDV = computed(() => pdvList.value.find(p => p.pdv_id === form.pdv_id) || null)
@@ -1161,7 +1227,13 @@ function applyPreviousVisit() {
   const data = previousVisit.value?.data
   if (!data) return
   if (data.produits) { form.produits = JSON.parse(JSON.stringify(data.produits)); assurerBlocsProduits() }
-  if (data.concurrence) { form.concurrence = JSON.parse(JSON.stringify(data.concurrence)); initialiserDefautsConcurrence() }
+  if (data.concurrence) {
+    form.concurrence = JSON.parse(JSON.stringify(data.concurrence))
+    // La photo d'un concurrent libre est celle du jour : on ne reprend pas
+    // celle de la dernière visite, sinon l'obligation serait contournée.
+    for (const c of form.concurrence.autres || []) delete c.photo_url
+    initialiserDefautsConcurrence()
+  }
   if (data.visibilite) form.visibilite = JSON.parse(JSON.stringify(data.visibilite))
   if (data.actions) form.actions = JSON.parse(JSON.stringify(data.actions))
   showPreviousVisitConfirm.value = false
@@ -1264,6 +1336,13 @@ function handleSave() {
     formError.value = 'Sélectionnez un PDV avant d’enregistrer la visite.'
     toast.add({ title: 'Sélectionnez un PDV', color: 'red' })
     currentTab.value = 0
+    return
+  }
+
+  // L'étape Concurrence peut être sautée depuis la barre des étapes.
+  if (signalerConcurrentIncomplet()) {
+    const idx = wizardSteps.value.findIndex(s => s.key === 'concurrence')
+    if (idx >= 0) currentTab.value = idx
     return
   }
 
@@ -1388,6 +1467,8 @@ async function submitVisite(
     visibilite: JSON.parse(JSON.stringify(form.visibilite)),
     actions: JSON.parse(JSON.stringify(form.actions)),
   }
+  const deploiement = nettoyerDeploiement(form.deploiement)
+  if (deploiement) visiteData.deploiement = deploiement
   const commentaire = form.commentaires?.trim()
   if (commentaire) visiteData.commentaires = commentaire.slice(0, 1000)
   if (gps) visiteData.gps = gps

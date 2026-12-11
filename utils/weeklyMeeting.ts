@@ -9,11 +9,21 @@
 //    par user_id, sinon par l'e-mail (visites d'avant le 31/08 sans user_id) ;
 //  - Perfect Store : PDV distincts, dernière visite scorée de la semaine
 //    (perfect_store_par_agence_filtre) ;
-//  - disponibilité d'une référence : utils/products.ts (releveSku).
+//  - disponibilité d'une référence : utils/products.ts (releveSku) ;
+//  - type de point de vente : canal de la grille de quotas (utils/canalAtom.ts),
+//    objectif = grille × jours de tournée quota (utils/objectifsAtom.ts) ;
+//  - poses, affiches, branding, cartons : utils/deploiement.ts.
+//
+// Les dimensions du rapport mensuel d'Atom (réconciliation du 10/12/2026) :
+// réalisation par type de PDV, suivi par SSF, mix premium du Perfect Store,
+// Perfect Store compté par visite (comme Atom) à côté du compte par PDV.
 //
 // Aucune dépendance Nuxt : module couvert par tests/weeklyMeeting.spec.ts.
 import { NIVEAUX_PS, niveauPerfectStore } from './chartPalette'
+import { canalAtom, CANAUX_ATOM } from './canalAtom'
 import { agregerConcurrents } from './concurrence'
+import { totauxDeploiement, type TotauxDeploiement } from './deploiement'
+import type { ParCanal } from './objectifsAtom'
 import type { CriteresPerfectStore } from './criteresPerfectStore'
 import { toIsoJour } from './periode'
 import { releveSku } from './products'
@@ -123,7 +133,10 @@ export interface VisiteHebdo {
   image_urls?: unknown
   /** Null : jour sans tournée. Undefined : colonne non lue (migration 20261105120000 absente). */
   situation_tournee?: string | null
-  pdv?: { nom_pdv?: string | null, zone?: string | null, quartier?: string | null } | null
+  /** SSF de la visite : référentiel, sinon nom saisi (« autre ») ou importé. */
+  ssf_id?: number | null
+  ssf_brut?: string | null
+  pdv?: { nom_pdv?: string | null, zone?: string | null, quartier?: string | null, sous_categorie_pdv?: string | null } | null
   /** Null : visite sans résultat Perfect Store (ni produits ni visibilité saisis). */
   resultat?: ResultatHebdo | null
 }
@@ -152,6 +165,22 @@ export interface CategorieCatalogue {
   skus: { key: string, label: string }[]
 }
 
+/** Ligne du référentiel ssf, avec le nom de son distributeur. */
+export interface SsfHebdo {
+  id: number
+  nom: string
+  distributeur: string | null
+}
+
+/** Objectif de la grille de quotas pour l'agence sur la semaine (somme des merchandisers en tournée quota). */
+export interface ObjectifGrilleHebdo {
+  parCanal: ParCanal
+  /** Jours-merchandiser avec une tournée quota (un merchandiser × un jour). */
+  jours_merchandiser: number
+  /** Merchandisers qui ont au moins une règle quota. */
+  merchandisers: number
+}
+
 export interface ElementVisibilite {
   code: string
   nom: string
@@ -176,6 +205,13 @@ export interface ChiffresSemaine {
   pdv_sans_seuil: number
   visites_sans_releve: number
   par_niveau: { cle: string, libelle: string, couleur: string, nb_pdv: number }[]
+  /** PDV au standard Core, VIP ou Flagship (« premium » du rapport Atom). */
+  pdv_premium: number
+  /** Part premium parmi les PDV au standard ; cible CIBLE_MIX_PREMIUM. */
+  mix_premium_pct: number | null
+  /** Compte d'Atom : chaque visite scorée compte, même deux fois le même PDV. */
+  visites_scorees: number
+  visites_perfect_store: number
   pdv_programmes: number
   etapes_faites: number
   tournees: number
@@ -198,6 +234,39 @@ export interface LigneMerchandiser {
   visibilite_moyenne_pct: number | null
   visites_sans_releve: number
   hors_tournee: number
+  poses: number
+  affiches: number
+  branding: number
+  cartons: number
+}
+
+/** Réalisation par type de point de vente (canal de la grille de quotas). */
+export interface LigneTypePdv {
+  canal: string
+  visites: number
+  pdv_visites: number
+  /** Objectif de la grille sur la semaine ; null hors grille ou sans tournée quota. */
+  objectif: number | null
+  /** PDV distincts visités / objectif. */
+  realisation_pct: number | null
+  pdv_perfect_store: number
+}
+
+/** Suivi par SSF : ce qui a été fait les jours où le merchandiser était avec lui. */
+export interface LigneSsf {
+  cle: string
+  nom: string
+  distributeur: string | null
+  /** Vrai : nom saisi ou importé, absent du référentiel SSF. */
+  hors_referentiel: boolean
+  merchandisers: string[]
+  visites: number
+  pdv_visites: number
+  pdv_perfect_store: number
+  poses: number
+  affiches: number
+  branding: number
+  cartons: number
 }
 
 export interface JourHebdo {
@@ -282,6 +351,13 @@ export interface RapportHebdo {
   skus: LigneReference[]
   visibilite: LigneVisibilite[]
   concurrence: ConcurrenceHebdo
+  /** Réalisation par type de PDV (5 canaux de la grille, puis « Hors grille » s'il y a lieu). */
+  par_type: LigneTypePdv[]
+  /** Objectif de la grille de quotas ; null : non lu (pas de merchandiser en tournée quota). */
+  objectif_grille: { total: number, jours_merchandiser: number, merchandisers: number } | null
+  deploiement: TotauxDeploiement
+  /** Par SSF, classé par visites ; « Sans SSF » en dernier. */
+  ssf: LigneSsf[]
   fermetures: (FermetureHebdo & { declarant: string })[]
   gps_non_valide: number
   photos: PhotoHebdo[]
@@ -305,6 +381,14 @@ function moyenne(valeurs: (number | null)[]): number | null {
 }
 
 const jourDe = (horodatage: string) => String(horodatage || '').slice(0, 10)
+
+/** Cible du mix premium (Core + VIP + Flagship parmi les Perfect Stores), paramètre du rapport Atom. */
+export const CIBLE_MIX_PREMIUM = 50
+
+const estPremium = (niveau: string | null | undefined) => {
+  const cle = niveauPerfectStore(niveau)?.cle
+  return !!cle && cle !== 'BASIC'
+}
 
 /** Rattache chaque visite à un compte de l'agence : user_id, sinon l'e-mail. */
 export function indexAuteurs(membres: MembreAgence[]) {
@@ -333,6 +417,8 @@ function dernieresScorees(visites: VisiteHebdo[]): VisiteHebdo[] {
 function perfectStore(visites: VisiteHebdo[]) {
   const dernieres = dernieresScorees(visites)
   const auStandard = dernieres.filter(v => !!v.resultat?.niveau && !!niveauPerfectStore(v.resultat.niveau))
+  const premium = auStandard.filter(v => estPremium(v.resultat?.niveau)).length
+  const scorees = visites.filter(v => !!v.resultat)
   return {
     pdv_evalues: dernieres.length,
     pdv_perfect_store: auStandard.length,
@@ -347,6 +433,10 @@ function perfectStore(visites: VisiteHebdo[]) {
       couleur: n.couleur,
       nb_pdv: auStandard.filter(v => niveauPerfectStore(v.resultat?.niveau)?.cle === n.cle).length,
     })),
+    pdv_premium: premium,
+    mix_premium_pct: pct(premium, auStandard.length),
+    visites_scorees: scorees.length,
+    visites_perfect_store: scorees.filter(v => !!niveauPerfectStore(v.resultat?.niveau)).length,
   }
 }
 
@@ -396,6 +486,7 @@ function lignesMerchandisers(visites: VisiteHebdo[], tournees: TourneeHebdo[], m
     const ps = perfectStore(vs)
     const programmes = ts.reduce((s, t) => s + (t.nb_pdv || 0), 0)
     const faits = ts.reduce((s, t) => s + (t.nb_faits || 0), 0)
+    const dep = totauxDeploiement(vs.map(v => v.data))
     const m = parId.get(id)
     return {
       id,
@@ -412,6 +503,10 @@ function lignesMerchandisers(visites: VisiteHebdo[], tournees: TourneeHebdo[], m
       visibilite_moyenne_pct: ps.visibilite_moyenne_pct,
       visites_sans_releve: vs.filter(v => !v.resultat).length,
       hors_tournee: vs.filter(v => HORS_TOURNEE.includes(String(v.situation_tournee))).length,
+      poses: dep.poses,
+      affiches: dep.affiches,
+      branding: dep.branding,
+      cartons: dep.cartons,
     }
   }).sort((a, b) => b.visites - a.visites || a.nom.localeCompare(b.nom, 'fr'))
 }
@@ -514,6 +609,73 @@ function concurrence(visites: VisiteHebdo[]): ConcurrenceHebdo {
 }
 
 /**
+ * Visites, PDV et Perfect Store par type de point de vente, face à l'objectif
+ * de la grille. Les PDV sans canal (grossiste, supermarché…) : « Hors grille »,
+ * affiché seulement s'il y en a.
+ */
+export function parTypePdv(visites: VisiteHebdo[], objectif: ObjectifGrilleHebdo | null): LigneTypePdv[] {
+  const canaux = [...CANAUX_ATOM, 'Hors grille'] as const
+  const lignes = canaux.map((canal) => {
+    const vs = visites.filter(v => (canalAtom(v.pdv?.sous_categorie_pdv) ?? 'Hors grille') === canal)
+    const pdv = new Set(vs.map(v => v.pdv_id).filter(Boolean)).size
+    const obj = objectif && canal !== 'Hors grille' ? objectif.parCanal[canal] : null
+    return {
+      canal,
+      visites: vs.length,
+      pdv_visites: pdv,
+      objectif: obj,
+      realisation_pct: obj ? pct(pdv, obj) : null,
+      pdv_perfect_store: perfectStore(vs).pdv_perfect_store,
+    }
+  })
+  return lignes.filter(l => l.canal !== 'Hors grille' || l.visites > 0)
+}
+
+const normNom = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036F]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+
+/**
+ * Suivi par SSF. Une visite va au SSF du référentiel (ssf_id) ; sinon au nom
+ * saisi ou importé (ssf_brut, regroupé sans accents ni casse : « BAH FABIEN »
+ * et « Bah Fabien » ne font qu'un) ; sinon à « Sans SSF ».
+ */
+export function suiviSsf(visites: VisiteHebdo[], ssf: SsfHebdo[], auteur: (v: VisiteHebdo) => MembreAgence | null): LigneSsf[] {
+  const parId = new Map(ssf.map(s => [s.id, s]))
+  const groupes = new Map<string, { nom: string, distributeur: string | null, hors: boolean, vs: VisiteHebdo[] }>()
+  for (const v of visites) {
+    const ref = v.ssf_id ? parId.get(v.ssf_id) : undefined
+    const brut = String(v.ssf_brut || '').trim()
+    const sansSsf = !ref && (!brut || /^(aucun|aucune|non|-|néant|neant)$/i.test(brut))
+    const cle = ref ? `id:${ref.id}` : sansSsf ? 'sans' : `brut:${normNom(brut)}`
+    const g = groupes.get(cle) || {
+      nom: ref?.nom || (sansSsf ? 'Sans SSF' : brut),
+      distributeur: ref?.distributeur ?? null,
+      hors: !ref && !sansSsf,
+      vs: [],
+    }
+    g.vs.push(v)
+    groupes.set(cle, g)
+  }
+  return [...groupes.entries()].map(([cle, g]) => {
+    const dep = totauxDeploiement(g.vs.map(v => v.data))
+    const noms = new Set(g.vs.map(v => String(auteur(v)?.nom || v.commercial || '').trim()).filter(Boolean))
+    return {
+      cle,
+      nom: g.nom,
+      distributeur: g.distributeur,
+      hors_referentiel: g.hors,
+      merchandisers: [...noms].sort((a, b) => a.localeCompare(b, 'fr')),
+      visites: g.vs.length,
+      pdv_visites: new Set(g.vs.map(v => v.pdv_id).filter(Boolean)).size,
+      pdv_perfect_store: perfectStore(g.vs).pdv_perfect_store,
+      poses: dep.poses,
+      affiches: dep.affiches,
+      branding: dep.branding,
+      cartons: dep.cartons,
+    }
+  }).sort((a, b) => Number(a.cle === 'sans') - Number(b.cle === 'sans') || b.visites - a.visites || a.nom.localeCompare(b.nom, 'fr'))
+}
+
+/**
  * Photos proposées pour la slide « Photos de la semaine » : la première photo
  * de chaque visite, en alternant les merchandisers (pas six photos du même).
  */
@@ -552,6 +714,10 @@ export interface EntreeRapport {
   criteres?: CriteresPerfectStore | null
   /** Photos à proposer (2 fois le nombre affiché : certaines ne se chargent pas). */
   maxPhotos?: number
+  /** Référentiel SSF (suivi par SSF). */
+  ssf?: SsfHebdo[]
+  /** Objectif de la grille de quotas sur la semaine ; null ou absent : pas d'objectif par type. */
+  objectifGrille?: ObjectifGrilleHebdo | null
 }
 
 export function construireRapport(e: EntreeRapport): RapportHebdo {
@@ -588,6 +754,16 @@ export function construireRapport(e: EntreeRapport): RapportHebdo {
     skus,
     visibilite: visibilite(e.visites, e.elementsVisibilite),
     concurrence: concurrence(e.visites),
+    par_type: parTypePdv(e.visites, e.objectifGrille ?? null),
+    objectif_grille: e.objectifGrille
+      ? {
+          total: CANAUX_ATOM.reduce((n, c) => n + e.objectifGrille!.parCanal[c], 0),
+          jours_merchandiser: e.objectifGrille.jours_merchandiser,
+          merchandisers: e.objectifGrille.merchandisers,
+        }
+      : null,
+    deploiement: totauxDeploiement(e.visites.map(v => v.data)),
+    ssf: suiviSsf(e.visites, e.ssf ?? [], auteur),
     fermetures: [...e.fermetures]
       .sort((a, b) => b.declare_le.localeCompare(a.declare_le))
       .map(f => ({ ...f, declarant: String(parId.get(f.declare_par || '')?.nom || '').trim() || '—' })),

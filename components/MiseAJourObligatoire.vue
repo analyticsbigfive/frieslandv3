@@ -39,7 +39,7 @@
       icon="i-heroicons-arrow-down-tray"
       @click="telecharger"
     >
-      Télécharger la mise à jour
+      {{ viaPlay ? 'Mettre à jour sur le Play Store' : 'Télécharger la mise à jour' }}
     </UButton>
     <p v-else class="mt-6 text-sm text-gray-500 dark:text-gray-400">
       Demandez le lien de la nouvelle version à votre superviseur.
@@ -49,6 +49,7 @@
 
 <script setup lang="ts">
 import type { EtatMiseAJour } from '~/plugins/version-app.client'
+import { estLienPlayStore } from '~/utils/apkManifest'
 
 const etat = useState<EtatMiseAJour>('mise-a-jour-app', () => ({
   requise: false, url: null, message: null, versionMin: null, versionInstallee: null,
@@ -57,7 +58,11 @@ const etat = useState<EtatMiseAJour>('mise-a-jour-app', () => ({
 // « Plus tard » : masqué jusqu'au prochain lancement de l'app.
 const masque = useState('mise-a-jour-disponible-masquee', () => false)
 
-// _system : ouvre le navigateur du téléphone, qui propose l'installation de l'APK.
+// Lien choisi dans l'admin (Versions de l'app) : page Play Store, ouverte par
+// l'app Play Store, ou APK direct, que le navigateur propose d'installer.
+const viaPlay = computed(() => estLienPlayStore(etat.value.url))
+
+// _system : ouvre le lien hors de l'app (Play Store ou navigateur).
 function telecharger() {
   if (etat.value.url) window.open(etat.value.url, '_system')
 }

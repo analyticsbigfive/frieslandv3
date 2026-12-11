@@ -177,6 +177,16 @@
         </div>
       </div>
 
+      <!-- Déploiement : poses, affiches, branding, cartons (saisis ou importés d'Atom) -->
+      <div v-if="deploiement.source" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 space-y-2">
+        <h3 class="font-bold text-sm text-gray-900 dark:text-gray-100">Déploiement</h3>
+        <div v-for="l in lignesDeploiement" :key="l.libelle" class="flex items-center justify-between text-sm">
+          <span class="text-gray-700 dark:text-gray-300">{{ l.libelle }}</span>
+          <span class="font-semibold tabular-nums text-gray-900 dark:text-gray-100">{{ l.valeur }}</span>
+        </div>
+        <p v-if="deploiement.source === 'import'" class="text-xs text-gray-400">Totaux importés du fichier de l'agence (pas de détail par élément).</p>
+      </div>
+
       <!-- Commentaire du merchandiseur (lot 3.4) -->
       <div v-if="visite.data?.commentaires" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 space-y-2">
         <h3 class="font-bold text-sm text-gray-900 dark:text-gray-100">Commentaire du merchandiseur</h3>
@@ -221,6 +231,7 @@
 <script setup lang="ts">
 import type { ActionCommerciale } from '~/types'
 import { completudeReleve } from '~/utils/visiteCompletude'
+import { ELEMENTS_POSE, deploiementVisite } from '~/utils/deploiement'
 import { catalogueProduits, getSkus, skuQuantity } from '~/utils/products'
 
 definePageMeta({
@@ -313,6 +324,18 @@ const concurrenceCategories = [
 // `<cat>.autre = 'Présent'` + `nom_concurrent`, pour que les visites déjà
 // enregistrées continuent d'afficher leurs concurrents.
 const concurrentsLibres = computed(() => concurrentsDeLaVisite(visite.value?.data?.concurrence))
+
+const deploiement = computed(() => deploiementVisite(visite.value?.data))
+const lignesDeploiement = computed(() => {
+  const d = deploiement.value
+  const poses = ELEMENTS_POSE.filter(e => d.par_element[e.cle]).map(e => ({ libelle: `Pose · ${e.libelle}`, valeur: d.par_element[e.cle] }))
+  return [
+    ...(poses.length ? poses : [{ libelle: 'Poses', valeur: d.poses }]),
+    { libelle: 'Affiches posées', valeur: d.affiches },
+    { libelle: 'Branding réalisé', valeur: d.branding },
+    { libelle: 'Cartons commandés', valeur: d.cartons },
+  ]
+})
 
 const actionsList = [
   { key: 'referencement_produits', label: 'Référencement produits' },
