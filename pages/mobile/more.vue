@@ -39,6 +39,7 @@ const roleItems = computed(() => {
   const items = [
     { label: 'Actions commerciales', description: authStore.isCommercial ? 'Actions décidées pour vos merchandiseurs' : 'Actions qui vous sont assignées', to: '/mobile/actions', icon: 'i-heroicons-clipboard-document-check' },
   ]
+  items.push({ label: 'Perfect Store à corriger', description: 'PDV au statut perdu ou en baisse, et quoi corriger', to: '/mobile/perfect-store', icon: 'i-heroicons-arrow-trending-down' })
   if (authStore.isCommercial || authStore.isSuperviseur) {
     items.unshift({ label: "Visites de l'équipe", description: 'Suivi des merchandiseurs du périmètre', to: '/mobile/equipe', icon: 'i-heroicons-users' })
   }

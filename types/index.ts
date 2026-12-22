@@ -550,6 +550,13 @@ export interface ActionCommerciale {
   echeance?: string | null
   statut: ActionCommercialeStatut
   commentaire?: string | null
+  /** Correction Perfect Store (migration 20261222100000) : figées à la création. */
+  corrections?: string[] | null
+  niveau_avant?: string | null
+  niveau_apres?: string | null
+  /** Photos de preuve : au moins une pour clôturer une correction Perfect Store. */
+  photos?: string[] | null
+  faite_le?: string | null
   created_at: string
   updated_at: string
   // Joined

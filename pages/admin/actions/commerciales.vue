@@ -71,7 +71,7 @@
               <th>Merchandiser</th>
               <th>Échéance</th>
               <th>Statut</th>
-              <th>Commentaire</th>
+              <th>Corrections et commentaire</th>
             </tr>
           </thead>
           <tbody>
@@ -105,7 +105,16 @@
                 </span>
               </td>
               <td><UBadge :color="statutActionColor(a.statut)" variant="subtle">{{ statutActionLabel(a.statut) }}</UBadge></td>
-              <td class="max-w-xs truncate" :title="a.commentaire || ''">{{ a.commentaire || '—' }}</td>
+              <td class="max-w-xs">
+                <template v-if="a.corrections?.length">
+                  <span class="block text-xs font-semibold text-slate-900 dark:text-white">{{ libellePassage(a) }}</span>
+                  <ul class="mt-0.5 list-disc pl-4 text-xs">
+                    <li v-for="c in a.corrections" :key="c">{{ c }}</li>
+                  </ul>
+                </template>
+                <a v-if="a.photos?.length" :href="a.photos[0]" target="_blank" rel="noopener" class="text-xs font-medium underline underline-offset-2">Voir la photo</a>
+                <span v-if="a.commentaire || !a.corrections?.length" class="block truncate" :title="a.commentaire || ''">{{ a.commentaire || '—' }}</span>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -128,6 +137,7 @@
 import type { ActionCommerciale } from '~/types'
 import { STATUTS_ACTION, estEnRetard, estOuverte, lienWhatsApp, messageActionsPourMerchandiser, statutActionColor, statutActionLabel } from '~/utils/actionsCommerciales'
 import { messageUtilisateur } from '~/utils/supabaseErrors'
+import { libellePassage } from '~/utils/pertesPerfectStore'
 
 definePageMeta({ middleware: ['auth', 'admin'], layout: 'admin' })
 
@@ -211,6 +221,8 @@ function exporter() {
     creee_le: formatDate(a.created_at), pdv: a.pdv?.nom_pdv || a.pdv_id, zone: a.pdv?.zone || '', quartier: a.pdv?.quartier || '',
     type: a.type?.libelle || a.type_code, decidee_par: a.auteur?.nom || '', merchandiseur: a.assigne?.nom || '',
     echeance: a.echeance || '', statut: statutActionLabel(a.statut), commentaire: a.commentaire || '',
+    evolution: a.niveau_avant ? libellePassage(a) : '', corrections: (a.corrections || []).join(' ; '),
+    faite_le: a.faite_le ? formatDate(a.faite_le) : '', photo: a.photos?.[0] || '',
   })), `actions-commerciales-${new Date().toISOString().slice(0, 10)}.csv`)
 }
 
