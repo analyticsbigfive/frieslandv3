@@ -2,111 +2,22 @@
 // Présentation « Standards Perfect Store » (24/12/2026), au format du Weekly
 // Meeting : une slide par niveau et par type de point de vente. Tout vient des
 // tables de paramétrage, titres compris : aucun critère n'est écrit ici.
-//
-// Les calculs de disponibilité suivent calculer_dispo_categorie (SQL) : dans
-// une famille, chaque référence pèse son poids de vente ; la note est la moyenne
-// arrondie des familles qui ont au moins un seuil pour le type et le grade.
+// Calculs de disponibilité : utils/disponibiliteStandards.ts.
 import type PptxGenJS from 'pptxgenjs'
 import {
   NIVEAUX_CROISSANTS, listeFrancaise, pctCritere,
   type CriteresPerfectStore, type NiveauCritere, type SegmentCritere,
 } from './criteresPerfectStore'
 import {
+  GRADE_MT, SEGMENTS_QUANTITE, SEGMENT_MT, canalDe, disponibiliteSimulee, exempleDisponibilite, gradesDe, gradesSansQuantite, poidsDe, referencesComptees,
+  type ColonneGrade, type QuantitesStandards, type ReferenceStandard,
+} from './disponibiliteStandards'
+import {
   BORD_LIGNE, C, MAITRE, MARGE, POLICE, TITRE_DECK, UTILE, note, preparerDeck, slideCouverture, sousTitre, tableau, titre, tuiles, vide,
   type Cellule, type Colonne, type Slide,
 } from './pptx/charte'
 
-// ---- Lignes lues en base -----------------------------------------------------
-
-export interface ReferenceStandard { id: number, nom: string, famille: string, phare: boolean }
-export interface SeuilStandard { reference_produit_id: number, segment: string, grade: string, quantite_min: number }
-export interface SeuilMtStandard { reference_produit_id: number, segment_mt: string, quantite_min: number, facings: number }
-export interface PoidsStandard { reference_produit_id: number, canal: string, poids: number }
-
-export interface QuantitesStandards {
-  references: ReferenceStandard[]
-  seuils: SeuilStandard[]
-  seuilsMt: SeuilMtStandard[]
-  /** Poids de vente (base « taux_vente »), les seuls utilisés par le calcul. */
-  poids: PoidsStandard[]
-}
-
-// ---- Calculs -----------------------------------------------------------------
-
-const SEGMENT_MT = 'SupermarcheMT'
-
-/** Segments de quantité (seuil_disponibilite) de chaque grille de visibilité. */
-const SEGMENTS_QUANTITE: Record<string, { segment: string, libelle: string }[]> = {
-  boutique: [{ segment: 'Boutique', libelle: 'Grade' }],
-  superette: [{ segment: 'Minimarket', libelle: 'Grade' }],
-  mt: [{ segment: SEGMENT_MT, libelle: 'Super' }],
-  kiosque_aboki: [{ segment: 'Kiosque', libelle: 'Kiosque' }, { segment: 'Aboki', libelle: 'Aboki' }],
-  pushcart: [{ segment: 'Pushcart', libelle: 'Grade' }],
-  table_top: [{ segment: 'TableTop', libelle: 'Grade' }],
-  porridge: [{ segment: 'Porridge', libelle: 'Grade' }],
-}
-const GRADE_MT: Record<string, string> = { A: 'Hypermarche', B: 'MoyenSuper', C: 'PetitSuper' }
 const LIBELLE_FAMILLE: Record<string, string> = { EVAP: 'Évaporé', IMP: 'Poudre', SCM: 'Concentré sucré' }
-
-const canalDe = (segment: string) => (segment === SEGMENT_MT ? 'MT' : 'GT')
-const poidsDe = (q: QuantitesStandards, id: number, canal: string) =>
-  Number(q.poids.find(p => p.reference_produit_id === id && p.canal === canal)?.poids ?? 0)
-
-/** Références comptées pour ce type et ce grade : celles qui ont un seuil et un poids. */
-export function referencesComptees(q: QuantitesStandards, segment: string, grade: string): ReferenceStandard[] {
-  const ids = new Set(q.seuils.filter(s => s.segment === segment && s.grade === grade).map(s => s.reference_produit_id))
-  return q.references.filter(r => ids.has(r.id) && q.poids.some(p => p.reference_produit_id === r.id && p.canal === canalDe(segment)))
-}
-
-/** Disponibilité (0-100) si seules les références `auSeuil` atteignent leur quantité ; null sans seuil. */
-export function disponibiliteSimulee(q: QuantitesStandards, segment: string, grade: string, auSeuil: Set<number>): number | null {
-  const refs = referencesComptees(q, segment, grade)
-  const canal = canalDe(segment)
-  const familles = [...new Set(refs.map(r => r.famille))].map((f) => {
-    const membres = refs.filter(r => r.famille === f)
-    const total = membres.reduce((t, r) => t + poidsDe(q, r.id, canal), 0)
-    return total > 0 ? Math.round((100 * membres.filter(r => auSeuil.has(r.id)).reduce((t, r) => t + poidsDe(q, r.id, canal), 0)) / total) : null
-  }).filter((v): v is number => v !== null)
-  return familles.length ? Math.round(familles.reduce((t, v) => t + v, 0) / familles.length) : null
-}
-
-/** Niveau le plus haut permis par cette disponibilité seule ; null sous le premier niveau. */
-export function niveauPermis(c: CriteresPerfectStore, dispo: number | null): NiveauCritere | null {
-  if (dispo === null) return null
-  return [...c.niveaux].sort((a, b) => b.rang - a.rang).find(n => dispo >= (n.dispoMin ?? 0)) ?? null
-}
-
-/** Pour chaque famille, la référence qui pèse le plus. */
-export function referencesCles(q: QuantitesStandards, segment: string, grade: string): ReferenceStandard[] {
-  const refs = referencesComptees(q, segment, grade)
-  const canal = canalDe(segment)
-  return [...new Set(refs.map(r => r.famille))].map(f =>
-    refs.filter(r => r.famille === f).reduce((a, b) => (poidsDe(q, b.id, canal) > poidsDe(q, a.id, canal) ? b : a)))
-}
-
-interface ColonneGrade { segment: string, grade: string, libelle: string }
-
-/** Grades connus d'un type : ceux qui ont des quantités ou un assortiment. */
-function gradesDe(c: CriteresPerfectStore, q: QuantitesStandards, grille: string): ColonneGrade[] {
-  return (SEGMENTS_QUANTITE[grille] ?? []).flatMap(({ segment, libelle }) => {
-    const grades = new Set([
-      ...q.seuils.filter(s => s.segment === segment).map(s => s.grade),
-      ...c.assortiments.filter(a => a.segment === segment).map(a => a.grade),
-    ])
-    return [...grades].sort().map(grade => ({
-      segment, grade, libelle: segment === SEGMENT_MT && grade === 'A' ? 'Hyper et super A' : `${libelle} ${grade}`,
-    }))
-  })
-}
-
-const libelleGrade = (sg: SegmentCritere, g: ColonneGrade) => (g.libelle.startsWith('Grade') ? `${sg.libelle} ${g.grade}` : g.libelle)
-
-/** Types et grades qui ne peuvent atteindre aucun niveau, faute de quantités. */
-export function gradesSansQuantite(c: CriteresPerfectStore, q: QuantitesStandards): string[] {
-  return c.segments.flatMap(sg => gradesDe(c, q, sg.segment)
-    .filter(g => !referencesComptees(q, g.segment, g.grade).length)
-    .map(g => libelleGrade(sg, g)))
-}
 
 // ---- Slides -----------------------------------------------------------------
 
@@ -151,21 +62,15 @@ function niveaux(pptx: PptxGenJS, c: CriteresPerfectStore) {
 const partPoids = (v: number) => (v > 0 && v < 0.01 ? '< 1 %' : `${Math.round(v * 100)} %`)
 
 function disponibilite(pptx: PptxGenJS, c: CriteresPerfectStore, q: QuantitesStandards) {
-  // Exemple : le premier type et grade qui a des quantités (Boutique A).
-  const exemple = c.segments.flatMap(sg => gradesDe(c, q, sg.segment).map(g => ({ ...g, nom: libelleGrade(sg, g) })))
-    .find(g => referencesComptees(q, g.segment, g.grade).length)
+  const exemple = exempleDisponibilite(c, q)
   const slide = pptx.addSlide({ masterName: MAITRE })
   if (!exemple) {
     titre(slide, 'Disponibilité')
     vide(slide, 'Aucune quantité minimum ou aucun poids défini.', MARGE, 1.45, UTILE, 2)
     return
   }
-  const refs = referencesComptees(q, exemple.segment, exemple.grade)
-  const cles = referencesCles(q, exemple.segment, exemple.grade)
-  const tous = new Set(refs.map(r => r.id))
-  const dispo = (ids: Set<number>) => disponibiliteSimulee(q, exemple.segment, exemple.grade, ids)
-  const avecCles = dispo(new Set(cles.map(r => r.id)))
-  titre(slide, `Disponibilité : ${pluriel(cles.length, 'référence')} ${cles.length > 1 ? 'donnent' : 'donne'} ${avecCles} % en ${exemple.nom.toLowerCase().replace(/ (\w)$/, m => m.toUpperCase())}`,
+  const { cles, situations } = exemple
+  titre(slide, `Disponibilité : ${pluriel(cles.length, 'référence')} ${cles.length > 1 ? 'donnent' : 'donne'} ${situations[1].dispo} % en ${exemple.nom.toLowerCase().replace(/ (\w)$/, m => m.toUpperCase())}`,
     'Chaque famille compte autant. Dans une famille, une référence pèse selon ses ventes')
 
   const gauche = 6
@@ -190,16 +95,12 @@ function disponibilite(pptx: PptxGenJS, c: CriteresPerfectStore, q: QuantitesSta
   const x = MARGE + gauche + 0.45
   const w = UTILE - gauche - 0.45
   sousTitre(slide, `En ${exemple.nom} : ce que donne chaque situation`, x, 1.45, w)
-  const situation = (texte: string, ids: Set<number>): Cellule[] => {
-    const v = dispo(ids)
-    return [texte, { text: v === null ? '—' : `${v} %`, bold: true, color: C.encre }, niveauPermis(c, v)?.libelle ?? { text: 'Aucun', color: C.baisse, bold: true }]
-  }
-  const sans = (id: number) => new Set([...tous].filter(t => t !== id))
-  tableau(slide, [{ titre: 'Références au seuil', largeur: 3.4 }, { titre: 'Disponibilité', largeur: 1.1, align: 'right' }, { titre: 'Niveau possible', largeur: 1.3, align: 'right' }], [
-    situation('Toutes', tous),
-    situation(`${listeFrancaise(cles.map(r => r.nom))} ${cles.length > 1 ? 'seulement' : 'seule'}`, new Set(cles.map(r => r.id))),
-    ...cles.map(r => situation(`Toutes sauf ${r.nom}`, sans(r.id))),
-  ], { x, y: 1.8, w }, { taille: 11, hauteurLigne: 0.4 })
+  tableau(slide, [{ titre: 'Références au seuil', largeur: 3.4 }, { titre: 'Disponibilité', largeur: 1.1, align: 'right' }, { titre: 'Niveau possible', largeur: 1.3, align: 'right' }],
+    situations.map((s): Cellule[] => [
+      s.texte,
+      { text: s.dispo === null ? '—' : `${s.dispo} %`, bold: true, color: C.encre },
+      s.niveau?.libelle ?? { text: 'Aucun', color: C.baisse, bold: true },
+    ]), { x, y: 1.8, w }, { taille: 11, hauteurLigne: 0.4 })
   note(slide, `Niveau possible selon la disponibilité seule : il faut aussi la visibilité et, s’il est contrôlé, l’assortiment.${c.heros.length ? ` « Sauf » : la référence est en rayon, mais sous sa quantité minimum. Si une référence phare (${listeFrancaise(c.heros.map(h => h.nom))}) est absente, aucun niveau.` : ''}`, x, 4.4, w, 0.8)
   sousTitre(slide, 'À faire sur le terrain', x, 5.3, w)
   slide.addText([

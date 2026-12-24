@@ -1,9 +1,11 @@
 // composables/useCriteresPerfectStore.ts
 // Lit les tables de paramétrage Perfect Store et en fait le récapitulatif des
 // critères (utils/criteresPerfectStore.ts). Tables lisibles par tout compte
-// connecté (politiques *_authenticated_read) : pas de migration.
+// connecté (politiques *_authenticated_read).
 import { chargerPptxGenJS } from '~/utils/chargerPptx'
-import { construirePresentationStandards, type QuantitesStandards } from '~/utils/standardsPptx'
+import type { QuantitesStandards } from '~/utils/disponibiliteStandards'
+import type { CompteNiveau } from '~/utils/recapPerfectStore'
+import { construirePresentationStandards } from '~/utils/standardsPptx'
 import { construireCriteres, type CriteresPerfectStore, type ReferencePhare } from '~/utils/criteresPerfectStore'
 
 export function useCriteresPerfectStore() {
@@ -40,7 +42,7 @@ export function useCriteresPerfectStore() {
     })
   }
 
-  /** Quantités minimum et poids de vente : lus seulement pour la présentation. */
+  /** Quantités minimum et poids de vente : présentation, aide et récapitulatif. */
   async function chargerQuantites(): Promise<QuantitesStandards> {
     const [references, seuils, seuilsMt, poids] = await Promise.all([
       supabase.from('reference_produit').select('id, nom, role, categorie_produit(code)').order('id'),
@@ -62,11 +64,18 @@ export function useCriteresPerfectStore() {
     }
   }
 
+  /** Points de vente par type et par niveau, selon leur dernière visite évaluée. */
+  async function compterNiveaux(): Promise<CompteNiveau[]> {
+    const { data, error } = await supabase.rpc('perfect_store_niveaux_par_segment')
+    if (error) throw error
+    return data || []
+  }
+
   /** Présentation des standards. Relit la base : la page a pu rester ouverte pendant une modification. */
   async function genererPresentation(jour: Date): Promise<Blob> {
     const [Pptx, criteres, quantites] = await Promise.all([chargerPptxGenJS(), charger(), chargerQuantites()])
     return await construirePresentationStandards(Pptx, criteres, quantites, jour).write({ outputType: 'blob' }) as Blob
   }
 
-  return { charger, genererPresentation }
+  return { charger, chargerQuantites, compterNiveaux, genererPresentation }
 }

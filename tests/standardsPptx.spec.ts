@@ -3,9 +3,9 @@ import PptxGenJS from 'pptxgenjs'
 import JSZip from 'jszip'
 import { construireCriteres } from '../utils/criteresPerfectStore'
 import {
-  construirePresentationStandards, disponibiliteSimulee, gradesSansQuantite, niveauPermis, nomFichierStandards, referencesCles,
-  type QuantitesStandards,
-} from '../utils/standardsPptx'
+  disponibiliteSimulee, gradesSansQuantite, niveauPermis, referencesCles, type QuantitesStandards,
+} from '../utils/disponibiliteStandards'
+import { construirePresentationStandards, nomFichierStandards } from '../utils/standardsPptx'
 import { entreeCriteres } from './fixtures/criteresPerfectStore'
 
 const c = construireCriteres(entreeCriteres)

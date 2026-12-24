@@ -2,6 +2,7 @@
   <div class="space-y-6">
     <AdminPageHeader>
       <template #actions>
+        <AidePerfectStore :criteres="criteres" />
         <UButton
           icon="i-heroicons-arrow-down-tray"
           :loading="generation"
@@ -26,14 +27,18 @@
 
     <ChargementContenu v-else-if="loading" variante="cartes" libelle="Chargement des critères…" />
 
-    <template v-else-if="criteres">
+    <div v-else-if="criteres" class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
+      <aside class="xl:sticky xl:top-24 xl:order-last xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto" aria-label="Récapitulatif">
+        <RecapPerfectStore v-model:segment="segmentChoisi" :criteres="criteres" />
+      </aside>
+      <div class="min-w-0 space-y-6">
       <section class="admin-surface p-5" aria-labelledby="regle-heading">
         <h2 id="regle-heading" class="text-lg font-semibold text-slate-900 dark:text-white">Ce qu'il faut pour être Perfect Store</h2>
         <p class="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">
           À chaque visite, le point de vente est comparé aux conditions de chaque niveau. Il obtient le plus haut niveau dont
           <strong class="font-semibold text-slate-800 dark:text-slate-100">toutes</strong> les conditions sont remplies.
         </p>
-        <ol class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <ol class="mt-4 grid gap-4 sm:grid-cols-2">
           <li v-for="(p, i) in piliers" :key="p.titre" class="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
             <p class="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
               <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs tabular-nums text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700">{{ i + 1 }}</span>
@@ -53,7 +58,7 @@
       <section class="admin-surface overflow-hidden" aria-labelledby="niveaux-heading">
         <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
           <h2 id="niveaux-heading" class="text-lg font-semibold text-slate-900 dark:text-white">Seuils des niveaux</h2>
-          <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Le seuil de disponibilité monte avec le niveau<template v-if="exigeesEnEntier"> ; la visibilité et la promotion sont exigées en entier</template>.</p>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Le seuil de disponibilité monte avec le niveau<template v-if="exigees"> ; la visibilité et la promotion sont exigées en entier</template>.</p>
         </div>
         <div class="overflow-x-auto">
           <table class="admin-table">
@@ -194,7 +199,8 @@
           Aucune grille de visibilité n'est paramétrée.
         </p>
       </section>
-    </template>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -203,6 +209,7 @@
 // lu dans les standards en vigueur (utils/criteresPerfectStore.ts). La même
 // synthèse figure dans le Weekly Meeting. Modifier : Paramètres › Standards.
 import { NIVEAUX_PS } from '~/utils/chartPalette'
+import { exigeesEnEntier, piliersPerfectStore } from '~/utils/aidePerfectStore'
 import {
   NIVEAUX_CROISSANTS, listeFrancaise, pctCritere, segmentsAssortiment,
   type CleNiveau, type CriteresPerfectStore, type Emplacement,
@@ -234,40 +241,8 @@ const groupes = computed(() => EMPLACEMENTS
   .map(g => ({ ...g, elements: segment.value?.elements.filter(e => e.emplacement === g.cle) ?? [] }))
   .filter(g => g.elements.length))
 
-// Visibilité et promotion à 100 % à tous les niveaux (règle du fichier Big Five) :
-// le texte le dit simplement ; sinon il renvoie aux seuils du tableau.
-const exigeesEnEntier = computed(() => !!criteres.value?.niveaux.length && criteres.value.niveaux.every(n =>
-  (n.visibiliteMin == null || n.visibiliteMin >= 100) && (n.promotionMin == null || n.promotionMin >= 100)))
-
-const piliers = computed(() => {
-  const c = criteres.value
-  if (!c) return []
-  const seuils = [...c.niveaux].reverse().map(n => `${n.libelle} ${pctCritere(n.dispoMin)}`).join(', ')
-  return [
-    {
-      titre: 'Disponibilité',
-      texte: `Chaque référence relevée doit atteindre la quantité minimale fixée pour le type de point de vente ; en supermarché (MT), il faut aussi le nombre de facings minimum. Seuil par niveau : ${seuils}.`,
-      note: 'Une seule unité en rayon, c\'est une présence, pas une disponibilité. La note est la moyenne des familles EVAP, IMP et SCM, chaque référence pesant selon son poids.',
-    },
-    {
-      titre: 'Assortiment',
-      texte: c.assortiments.length
-        ? `${listeFrancaise(segmentsAssortiment(c))} : un nombre minimum de références présentes${c.heros.length ? `, dont ${listeFrancaise(c.heros.map(h => h.nom))}` : ''}.`
-        : 'Aucun standard d\'assortiment paramétré : ce critère ne s\'applique pas.',
-      note: c.assortiments.length ? 'Même exigence à tous les niveaux : sans elle, aucun niveau.' : '',
-    },
-    {
-      titre: 'Visibilité',
-      texte: `${exigeesEnEntier.value ? 'Tous les éléments exigés au niveau visé doivent être présents (100 %).' : 'Les éléments exigés au niveau visé doivent être présents, au moins au seuil de visibilité du niveau.'} La liste dépend du type de point de vente : voir le tableau plus bas.`,
-      note: 'Les éléments facultatifs ne bloquent pas.',
-    },
-    {
-      titre: 'Promotion',
-      texte: `Contrôlée seulement quand une promotion s'applique pendant la visite : ${exigeesEnEntier.value ? 'tous les éléments de promotion exigés doivent alors être présents' : 'les éléments de promotion exigés doivent alors atteindre le seuil du niveau'}.`,
-      note: 'Sans promotion en cours, ce critère est ignoré.',
-    },
-  ]
-})
+const exigees = computed(() => !!criteres.value && exigeesEnEntier(criteres.value))
+const piliers = computed(() => (criteres.value ? piliersPerfectStore(criteres.value) : []))
 
 async function charger() {
   loading.value = true
