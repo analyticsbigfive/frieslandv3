@@ -141,7 +141,7 @@ export interface CriteresPerfectStore {
   segments: SegmentCritere[]
 }
 
-const ACRONYMES = new Set(['BR', 'TG', 'PLV', 'MT', 'GT'])
+const ACRONYMES = new Set(['BR', 'FC', 'TG', 'PLV', 'MT', 'GT'])
 
 /** « FULL BRANDING » → « Full branding », « MAISON BR » → « Maison BR », « sign board » → « Sign board ». */
 export function libelleElement(nom: string): string {

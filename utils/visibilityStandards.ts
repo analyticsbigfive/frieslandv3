@@ -49,8 +49,8 @@ const ELEMENTS_BY_SEGMENT: Record<VisibilitySegment, ElementSeed[]> = {
   superette: [
     ['affiche', 'Affiche', 'exterieure', true],
     ['fleche', 'Flèche entrée/sortie', 'exterieure', true],
-    ['sign_board', 'Sign board lumineux', 'exterieure', true],
-    ['panneau_privilege', 'Panneau privilège lumineux', 'exterieure', true],
+    ['sign_board', 'Sign board (standard & lumineux)', 'exterieure', true],
+    ['panneau_privilege', 'Panneau privilège (standard & lumineux)', 'exterieure', true],
     ['reglette', 'Réglette', 'interieure', true],
     ['espace_br', 'Espace BR', 'interieure'],
     ['wobler', 'Wobler rayon', 'interieure', true],
@@ -79,6 +79,7 @@ const ELEMENTS_BY_SEGMENT: Record<VisibilitySegment, ElementSeed[]> = {
   ],
   porridge: [
     ['parasol', 'Parasol', 'exterieure'],
+    ['espace_assis', 'Espace assis', 'exterieure'],
     ['nappe', 'Nappe', 'interieure'],
     ['hanger', 'Hanger', 'interieure'],
     ['verre_jetable', 'Verre jetable', 'interieure', true],
@@ -91,7 +92,7 @@ const ELEMENTS_BY_SEGMENT: Record<VisibilitySegment, ElementSeed[]> = {
     ['thermos', 'Thermos', 'interieure'],
     ['verre', 'Verre', 'interieure'],
     ['carafe', 'Carafe', 'interieure'],
-    ['maison_br', 'Maison BR', 'interieure'],
+    ['maison_br', 'Maison FC', 'interieure'],
     ['chasuble', 'Chasuble', 'interieure'],
     ['full_branding', 'Full branding', 'exterieure'],
     ['nappe', 'Nappe brandée', 'interieure'],

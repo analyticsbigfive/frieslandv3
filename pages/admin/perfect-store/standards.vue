@@ -2,6 +2,7 @@
   <div class="space-y-6">
     <AdminPageHeader description="Les règles qui classent chaque point de vente : seuils des niveaux, assortiment, poids des références, visibilité exigée et rattachement des types de PDV.">
       <template #actions>
+        <AidePerfectStore :criteres="criteres" />
         <UButton
           v-if="canEdit"
           icon="i-heroicons-arrow-path"
@@ -36,8 +37,8 @@
 
     <ChargementContenu v-if="loading" variante="cartes" libelle="Chargement des standards…" />
 
-    <div v-else class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_13rem]">
-      <div class="min-w-0 space-y-6">
+    <div v-else class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
+      <div class="order-last min-w-0 space-y-6 xl:order-first">
       <section id="niveaux" class="admin-surface scroll-mt-24 overflow-hidden" aria-labelledby="titre-niveaux">
         <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
           <h2 id="titre-niveaux" class="text-base font-semibold text-slate-900 dark:text-white">Seuils des niveaux</h2>
@@ -348,11 +349,14 @@
       </section>
       </div>
 
-      <aside class="hidden xl:block" aria-label="Sur cette page">
-        <nav class="sticky top-24 space-y-1 text-sm">
+      <aside aria-label="Sommaire et récapitulatif">
+        <div class="space-y-6 xl:sticky xl:top-24 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto">
+        <nav class="hidden space-y-1 text-sm xl:block" aria-label="Sur cette page">
           <p class="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-400">Sur cette page</p>
           <a v-for="sec in sommaire" :key="sec.id" :href="`#${sec.id}`" class="block rounded-md px-2 py-1 text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">{{ sec.label }}</a>
         </nav>
+        <RecapPerfectStore v-if="criteres" ref="recap" v-model:segment="segmentFilter" :criteres="criteres" />
+        </div>
       </aside>
     </div>
 
@@ -391,6 +395,7 @@
 </template>
 
 <script setup lang="ts">
+import type { CriteresPerfectStore } from '~/utils/criteresPerfectStore'
 import { messageUtilisateur } from '~/utils/supabaseErrors'
 
 definePageMeta({ middleware: ['auth', 'admin'], layout: 'admin' })
@@ -418,6 +423,20 @@ const sommaire = [
   { id: 'visibilite', label: 'Visibilité exigée' },
   { id: 'types-pdv', label: 'Types de PDV' },
 ]
+
+// Règles en vigueur, pour l'aide et le récapitulatif : relues après chaque
+// enregistrement. Un échec ici ne gêne pas la modification des standards.
+const { charger: lireCriteres } = useCriteresPerfectStore()
+const criteres = ref<CriteresPerfectStore | null>(null)
+const recap = ref<{ chargerComptes: () => Promise<void> } | null>(null)
+async function chargerCriteres() {
+  try {
+    criteres.value = await lireCriteres()
+  }
+  catch (err) {
+    console.error('Standards : récapitulatif non chargé', err)
+  }
+}
 
 // Une modification ne change les scores qu'après le recalcul global : on le
 // rappelle (bandeau) jusqu'à ce qu'il soit lancé. Gardé pour la session.
@@ -520,6 +539,7 @@ async function saveNiveau(row: any) {
     if (error) throw error
     toast.add({ title: 'Niveau enregistré', description: libelleNiveau(row.code), color: 'green' })
     recalculEnAttente.value = true
+    void chargerCriteres()
   }
   catch (error: any) {
     toast.add({ title: 'Modification refusée', description: messageUtilisateur(error), color: 'red' })
@@ -547,6 +567,7 @@ async function saveAssortiment(row: any) {
     if (error) throw error
     toast.add({ title: 'Assortiment enregistré', description: `${row.segment} ${row.grade}`, color: 'green' })
     recalculEnAttente.value = true
+    void chargerCriteres()
   }
   catch (error: any) {
     toast.add({ title: 'Modification refusée', description: messageUtilisateur(error), color: 'red' })
@@ -580,6 +601,7 @@ async function saveTauxCible(row: any) {
     if (mtResult.error) throw mtResult.error
     toast.add({ title: 'Poids cibles enregistrés', description: row.variante, color: 'green' })
     recalculEnAttente.value = true
+    void chargerCriteres()
   }
   catch (error: any) {
     toast.add({ title: 'Modification refusée', description: messageUtilisateur(error), color: 'red' })
@@ -611,6 +633,7 @@ async function saveStandard(row: any) {
     if (elementResult.error) throw elementResult.error
     toast.add({ title: 'Visibilité exigée enregistrée', description: row.nom, color: 'green' })
     recalculEnAttente.value = true
+    void chargerCriteres()
   }
   catch (error: any) {
     toast.add({ title: 'Modification refusée', description: messageUtilisateur(error), color: 'red' })
@@ -725,6 +748,7 @@ async function recalculateAll() {
     }
     toast.add({ title: 'Recalcul terminé', description: `${traitees.toLocaleString('fr-FR')} visite${traitees > 1 ? 's' : ''} recalculée${traitees > 1 ? 's' : ''}.`, color: 'green' })
     recalculEnAttente.value = false
+    void recap.value?.chargerComptes()
   }
   catch (error: any) {
     // Dire où le recalcul s'est arrêté : un recalcul partiel laisse des scores
@@ -833,5 +857,8 @@ async function loadData() {
   }
 }
 
-onMounted(loadData)
+onMounted(() => {
+  void loadData()
+  void chargerCriteres()
+})
 </script>

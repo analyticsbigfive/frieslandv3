@@ -1,11 +1,16 @@
 // composables/useCriteresPerfectStore.ts
 // Lit les tables de paramétrage Perfect Store et en fait le récapitulatif des
 // critères (utils/criteresPerfectStore.ts). Tables lisibles par tout compte
-// connecté (politiques *_authenticated_read) : pas de migration.
+// connecté (politiques *_authenticated_read).
+import { chargerPptxGenJS } from '~/utils/chargerPptx'
+import type { QuantitesStandards } from '~/utils/disponibiliteStandards'
+import type { CompteNiveau } from '~/utils/recapPerfectStore'
+import { construirePresentationStandards } from '~/utils/standardsPptx'
 import { construireCriteres, type CriteresPerfectStore, type ReferencePhare } from '~/utils/criteresPerfectStore'
 
 export function useCriteresPerfectStore() {
   const supabase = useSupabaseClient() as any
+  const un = (v: any) => (Array.isArray(v) ? v[0] : v)
 
   async function charger(): Promise<CriteresPerfectStore> {
     const [niveaux, assortiments, elements, standards, heros] = await Promise.all([
@@ -28,7 +33,6 @@ export function useCriteresPerfectStore() {
     for (const r of [niveaux, assortiments, elements, standards, heros]) {
       if (r.error) throw r.error
     }
-    const un = (v: any) => (Array.isArray(v) ? v[0] : v)
     return construireCriteres({
       niveaux: niveaux.data || [],
       assortiments: assortiments.data || [],
@@ -38,5 +42,40 @@ export function useCriteresPerfectStore() {
     })
   }
 
-  return { charger }
+  /** Quantités minimum et poids de vente : présentation, aide et récapitulatif. */
+  async function chargerQuantites(): Promise<QuantitesStandards> {
+    const [references, seuils, seuilsMt, poids] = await Promise.all([
+      supabase.from('reference_produit').select('id, nom, role, categorie_produit(code)').order('id'),
+      supabase.from('seuil_disponibilite').select('reference_produit_id, segment, grade, quantite_min'),
+      supabase.from('seuil_disponibilite_mt').select('reference_produit_id, segment_mt, quantite_min, facings'),
+      // Le calcul lit « taux_vente » ; les poids cibles (« taux_revu ») n'y entrent pas.
+      supabase.from('poids_reference').select('reference_produit_id, canal, poids').eq('base_calcul', 'taux_vente'),
+    ])
+    for (const r of [references, seuils, seuilsMt, poids]) {
+      if (r.error) throw r.error
+    }
+    return {
+      references: (references.data || []).map((r: any) => ({
+        id: r.id, nom: r.nom, famille: un(r.categorie_produit)?.code ?? '', phare: r.role === 'phare',
+      })),
+      seuils: seuils.data || [],
+      seuilsMt: seuilsMt.data || [],
+      poids: poids.data || [],
+    }
+  }
+
+  /** Points de vente par type et par niveau, selon leur dernière visite évaluée. */
+  async function compterNiveaux(): Promise<CompteNiveau[]> {
+    const { data, error } = await supabase.rpc('perfect_store_niveaux_par_segment')
+    if (error) throw error
+    return data || []
+  }
+
+  /** Présentation des standards. Relit la base : la page a pu rester ouverte pendant une modification. */
+  async function genererPresentation(jour: Date): Promise<Blob> {
+    const [Pptx, criteres, quantites] = await Promise.all([chargerPptxGenJS(), charger(), chargerQuantites()])
+    return await construirePresentationStandards(Pptx, criteres, quantites, jour).write({ outputType: 'blob' }) as Blob
+  }
+
+  return { charger, chargerQuantites, compterNiveaux, genererPresentation }
 }
