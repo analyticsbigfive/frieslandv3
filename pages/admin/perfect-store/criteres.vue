@@ -3,6 +3,14 @@
     <AdminPageHeader>
       <template #actions>
         <UButton
+          icon="i-heroicons-arrow-down-tray"
+          :loading="generation"
+          :disabled="loading || !!erreur"
+          @click="telecharger"
+        >
+          Télécharger la présentation
+        </UButton>
+        <UButton
           v-if="peutModifier"
           to="/admin/perfect-store/standards"
           icon="i-heroicons-adjustments-horizontal"
@@ -199,10 +207,12 @@ import {
   NIVEAUX_CROISSANTS, listeFrancaise, pctCritere, segmentsAssortiment,
   type CleNiveau, type CriteresPerfectStore, type Emplacement,
 } from '~/utils/criteresPerfectStore'
+import { nomFichierStandards } from '~/utils/standardsPptx'
+import { messageUtilisateur } from '~/utils/supabaseErrors'
 
 definePageMeta({ middleware: ['auth', 'admin'], layout: 'admin' })
 
-const { charger: chargerCriteres } = useCriteresPerfectStore()
+const { charger: chargerCriteres, genererPresentation } = useCriteresPerfectStore()
 const { canAccessPath } = useAccessControl()
 
 const criteres = ref<CriteresPerfectStore | null>(null)
@@ -274,6 +284,29 @@ async function charger() {
   }
   finally {
     loading.value = false
+  }
+}
+
+// PowerPoint au format du Weekly Meeting, avec les standards du moment.
+const toast = useToast()
+const generation = ref(false)
+async function telecharger() {
+  generation.value = true
+  try {
+    const jour = new Date()
+    const url = URL.createObjectURL(await genererPresentation(jour))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = nomFichierStandards(jour)
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+  catch (err) {
+    console.error('Standards Perfect Store : présentation impossible', err)
+    toast.add({ title: 'Présentation non générée', description: messageUtilisateur(err), color: 'red' })
+  }
+  finally {
+    generation.value = false
   }
 }
 
