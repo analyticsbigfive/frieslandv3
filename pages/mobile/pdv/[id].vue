@@ -75,6 +75,21 @@
           </div>
         </div>
 
+        <!-- Statut Perfect Store perdu ou en baisse : corrections à faire -->
+        <div v-if="perte" class="mobile-card p-4 space-y-3">
+          <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Perfect Store : à corriger</h3>
+          <PerteStatutPerfectStore :perte="perte" @creer="showCorrection = true" />
+        </div>
+        <ActionCommercialeModal
+          v-if="perte && peutDeciderAction"
+          v-model="showCorrection"
+          :pdv-id="pdv.pdv_id"
+          :pdv-nom="pdv.nom_pdv"
+          :pdv-zone="pdv.zone"
+          :perte="perte"
+          @created="rechargerActionsEtPerte"
+        />
+
         <!-- Actions commerciales (lot 3.5) -->
         <div class="mobile-card p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
@@ -84,7 +99,7 @@
           <ActionCommercialeList
             :actions="actionsOuvertes"
             :empty-text="authStore.isCommercial ? 'Aucune action ouverte sur ce PDV.' : 'Aucune action à réaliser sur ce PDV.'"
-            @changed="chargerActions"
+            @changed="rechargerActionsEtPerte"
           />
           <p v-if="actionsFermees.length" class="text-xs text-gray-400">{{ actionsFermees.length }} action{{ actionsFermees.length > 1 ? 's' : '' }} terminée{{ actionsFermees.length > 1 ? 's' : '' }}</p>
         </div>
@@ -266,6 +281,7 @@ import type { ActionCommerciale } from '~/types'
 import { estOuverte } from '~/utils/actionsCommerciales'
 import type { PDV } from '~/types'
 import { canWriteTerrain } from '~/utils/roles'
+import type { PertePerfectStore } from '~/utils/pertesPerfectStore'
 import { formatDateFr } from '~/utils/dates'
 
 definePageMeta({ middleware: ['auth'], layout: 'mobile' })
@@ -318,6 +334,26 @@ async function chargerActions() {
   catch {
     actionsCommerciales.value = []
   }
+}
+
+// Perte de statut Perfect Store sur les 90 derniers jours. Hors ligne ou en
+// cas d'échec, le bloc ne s'affiche pas : la fiche reste utilisable.
+const { fetchMesPertes } = usePerfectStore()
+const perte = ref<PertePerfectStore | null>(null)
+const showCorrection = ref(false)
+async function chargerPerte() {
+  if (!pdv.value?.pdv_id) return
+  try {
+    perte.value = (await fetchMesPertes({ pdvId: pdv.value.pdv_id, limit: 1 })).items[0] ?? null
+  }
+  catch (err) {
+    console.warn('Perte de statut indisponible', err)
+    perte.value = null
+  }
+}
+function rechargerActionsEtPerte() {
+  void chargerActions()
+  void chargerPerte()
 }
 
 // « PDV fermé » (migration 20261106120000) : rôles terrain seulement, deux
@@ -374,7 +410,7 @@ onMounted(async () => {
     const data = await pdvStore.fetchPDVById(route.params.id as string)
     pdv.value = matchesPDVScope(data as PDV) ? data as PDV : null
     if (pdv.value) {
-      void chargerActions()
+      rechargerActionsEtPerte()
       void chargerFermeture()
     }
   }

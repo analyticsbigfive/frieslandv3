@@ -4,7 +4,7 @@
 import type { ActionCommerciale, ActionCommercialeStatut, TypeActionCommerciale } from '~/types'
 import { STATUTS_OUVERTS, TYPES_ACTION_DEFAUT, typesActifs } from '~/utils/actionsCommerciales'
 
-const SELECT = 'id, pdv_id, visite_id, auteur_id, type_code, assigne_a, echeance, statut, commentaire, created_at, updated_at, '
+const SELECT = 'id, pdv_id, visite_id, auteur_id, type_code, assigne_a, echeance, statut, commentaire, corrections, niveau_avant, niveau_apres, photos, faite_le, created_at, updated_at, '
   + 'pdv:pdv_id(nom_pdv, zone, quartier), auteur:auteur_id(nom, email), assigne:assigne_a(nom, email, telephone), type:type_code(libelle)'
 
 export interface NouvelleAction {
@@ -14,6 +14,9 @@ export interface NouvelleAction {
   assigne_a?: string | null
   echeance?: string | null
   commentaire?: string | null
+  corrections?: string[]
+  niveau_avant?: string | null
+  niveau_apres?: string | null
 }
 
 export function useActionsCommerciales() {
@@ -104,6 +107,7 @@ export function useActionsCommerciales() {
         assigne_a: payload.assigne_a || null,
         echeance: payload.echeance || null,
         commentaire: payload.commentaire?.trim() || null,
+        ...(payload.corrections ? { corrections: payload.corrections, niveau_avant: payload.niveau_avant ?? null, niveau_apres: payload.niveau_apres ?? null } : {}),
       })
       .select(SELECT)
       .single()
@@ -133,9 +137,9 @@ export function useActionsCommerciales() {
     return actionsOuvertes.value
   }
 
-  async function changerStatut(id: string, statut: ActionCommercialeStatut): Promise<void> {
+  async function changerStatut(id: string, statut: ActionCommercialeStatut, photos?: string[]): Promise<void> {
     const { error } = await (supabase.from('action_commerciale') as any)
-      .update({ statut })
+      .update(photos?.length ? { statut, photos } : { statut })
       .eq('id', id)
     if (error) throw error
   }

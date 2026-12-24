@@ -12,6 +12,7 @@ import {
   type PerfectStoreRefsB,
   type PerfectStoreResultB,
 } from '~/utils/perfectStore'
+import type { PertesPerfectStore, TypePerte } from '~/utils/pertesPerfectStore'
 import type { VisiteData } from '~/types'
 
 export interface PerfectStoreGlobalKpi {
@@ -247,7 +248,7 @@ export interface PerfectStoreDashboardRefs extends PerfectStoreRefsB {
 }
 
 /** Blocs du tableau de bord dont l'échec de chargement est signalé (voir `erreurs`). */
-export type BlocPerfectStore = 'parType' | 'evolution' | 'manques' | 'couvertureCommerciaux' | 'presenceSkus'
+export type BlocPerfectStore = 'parType' | 'evolution' | 'manques' | 'couvertureCommerciaux' | 'presenceSkus' | 'pertes'
 
 export function usePerfectStore() {
   const supabase = useSupabaseClient()
@@ -707,6 +708,35 @@ export function usePerfectStore() {
     return (data || []) as PerfectStoreManqueItem[]
   }
 
+  /** PDV au statut perdu ou en baisse sur la période (null en cas d'échec : voir erreurs.pertes). */
+  async function fetchPertes(f: DashFilters = {}, opts: { type?: TypePerte | '', page?: number, perPage?: number } = {}): Promise<PertesPerfectStore | null> {
+    const perPage = opts.perPage || 10
+    const { data, error } = await (supabase.rpc as any)('perfect_store_pertes_filtre', {
+      ...dashFilterParams(f),
+      p_type: opts.type || null,
+      p_limit: perPage,
+      p_offset: (Math.max(opts.page || 1, 1) - 1) * perPage,
+    })
+    if (error) {
+      console.warn('perfect_store_pertes_filtre indisponible (migration 20261222100000 ?)', error.message)
+      noterErreur('pertes', error)
+      return null
+    }
+    effacerErreur('pertes')
+    return data as PertesPerfectStore
+  }
+
+  /** Mobile et fiche PDV : pertes des 90 derniers jours sur les PDV de l'utilisateur. Lève en cas d'échec. */
+  async function fetchMesPertes(opts: { pdvId?: string, limit?: number, offset?: number } = {}): Promise<PertesPerfectStore> {
+    const { data, error } = await (supabase.rpc as any)('mes_pertes_perfect_store', {
+      p_pdv_id: opts.pdvId || null,
+      p_limit: opts.limit ?? 50,
+      p_offset: opts.offset ?? 0,
+    })
+    if (error) throw error
+    return data as PertesPerfectStore
+  }
+
   return {
     refs,
     dashboardError,
@@ -728,5 +758,7 @@ export function usePerfectStore() {
     fetchPdvHistorique,
     fetchPdvComparaison,
     fetchPresenceSkus,
+    fetchPertes,
+    fetchMesPertes,
   }
 }

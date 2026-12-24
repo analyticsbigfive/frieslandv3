@@ -47,6 +47,8 @@
         </p>
       </section>
 
+      <PertesPerfectStoreCarte />
+
       <!-- Secondary terrain tracking: available without competing with the visit list. -->
       <template v-if="tournee.isNative">
         <button

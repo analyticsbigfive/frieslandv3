@@ -105,6 +105,9 @@
         </dl>
       </div>
 
+      <!-- Réunion du 22/12/2026 : qui a perdu son statut, ce qui a changé, quoi corriger. -->
+      <AdminPertesPerfectStore ref="blocPertes" :filtres="dashFilters" @visite="openStoreDetail" />
+
       <!-- À traiter : ce qui manque aux points de vente pour monter d'un niveau. -->
       <section class="admin-surface overflow-hidden" aria-labelledby="manques-heading">
         <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-700">
@@ -788,6 +791,7 @@ async function recharger(bloc: BlocPerfectStore) {
     rechargement[bloc] = false
   }
 }
+const blocPertes = ref<{ charger: (page?: number) => Promise<void> } | null>(null)
 const parType = ref<PerfectStoreTypeKpi[]>([])
 const coverage = ref<CoverageKpi | null>(null)
 const evolution = ref<{ date: string; count: number }[]>([])
@@ -921,12 +925,15 @@ async function applyDashboardFilters() {
   loading.value = false
 
   vague2EnCours.value = true
+  // Le bloc des pertes n'est monté qu'avec les KPI affichés.
+  await nextTick()
   try {
     const [cc, skus, mq] = await Promise.all([
       fetchCouvertureParCommercial(f),
       fetchPresenceSkus(f),
       fetchPerfectStoreManques(f),
       loadPerfectStoreList(1),
+      blocPertes.value?.charger(),
     ])
     couvertureCommerciaux.value = cc
     presenceSkus.value = skus

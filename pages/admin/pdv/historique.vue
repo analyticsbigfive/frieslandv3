@@ -98,6 +98,30 @@
         <StatsCard title="Dernier score" :value="derniere?.score_global == null ? '—' : `${Math.round(derniere.score_global)} %`" icon="i-heroicons-chart-bar" />
       </div>
 
+      <!-- Statut perdu ou en baisse (90 derniers jours) et toutes les actions du PDV -->
+      <div class="grid gap-4 lg:grid-cols-2">
+        <section class="admin-surface p-5" aria-labelledby="perte-heading">
+          <h2 id="perte-heading" class="mb-3 text-base font-semibold text-slate-900 dark:text-white">Statut Perfect Store</h2>
+          <PerteStatutPerfectStore v-if="perte" :perte="perte" @creer="showCorrection = true" />
+          <p v-else class="text-sm text-slate-600 dark:text-slate-300">
+            {{ suiviEnErreur ? 'Le suivi du statut n’a pas pu être chargé. Rechargez la page pour réessayer.' : 'Aucune baisse à corriger sur les 90 derniers jours.' }}
+          </p>
+        </section>
+        <section class="admin-surface p-5" aria-labelledby="actions-pdv-heading">
+          <h2 id="actions-pdv-heading" class="mb-3 text-base font-semibold text-slate-900 dark:text-white">Actions sur ce point de vente</h2>
+          <ActionCommercialeList :actions="actions" :empty-text="suiviEnErreur ? 'Les actions n’ont pas pu être chargées.' : 'Aucune action pour ce point de vente.'" @changed="chargerSuivi" />
+        </section>
+      </div>
+      <ActionCommercialeModal
+        v-if="perte"
+        v-model="showCorrection"
+        :pdv-id="pdv.pdv_id"
+        :pdv-nom="pdv.nom_pdv"
+        :pdv-zone="pdv.zone"
+        :perte="perte"
+        @created="chargerSuivi"
+      />
+
       <!-- Courbes : les 4 métriques du PDV, ou le score de deux PDV côte à côte -->
       <ClientOnly>
         <ChartsMultiLineChart
@@ -229,6 +253,8 @@
 import { formatDateFr } from '~/utils/dates'
 import { plageDePeriode } from '~/utils/periode'
 import type { PdvHistoriquePoint, PdvComparaison } from '~/composables/usePerfectStore'
+import type { PertePerfectStore } from '~/utils/pertesPerfectStore'
+import type { ActionCommerciale } from '~/types'
 
 definePageMeta({ middleware: ['auth', 'admin'], layout: 'admin' })
 
@@ -237,7 +263,8 @@ interface PdvLite { pdv_id: string; nom_pdv: string; zone: string | null; quarti
 const supabase = useSupabaseClient()
 const route = useRoute()
 const router = useRouter()
-const { fetchPdvHistorique, fetchPdvComparaison } = usePerfectStore()
+const { fetchPdvHistorique, fetchPdvComparaison, fetchMesPertes } = usePerfectStore()
+const { listerPourPdv } = useActionsCommerciales()
 const visitesStore = useVisitesStore()
 const { typePdvLabel, fetchTypePdvLabels } = useTypePdvLabels()
 
@@ -299,8 +326,32 @@ async function choisir2(p: PdvLite) {
 }
 function retirerPdv2() { pdv2.value = null; recherche2.value = ''; historique2.value = [] }
 
+// Perte de statut et actions : un échec n'empêche pas de lire l'historique.
+const perte = ref<PertePerfectStore | null>(null)
+const actions = ref<ActionCommerciale[]>([])
+const suiviEnErreur = ref(false)
+const showCorrection = ref(false)
+async function chargerSuivi() {
+  const id = pdv.value?.pdv_id
+  if (!id) return
+  try {
+    const [p, a] = await Promise.all([fetchMesPertes({ pdvId: id, limit: 1 }), listerPourPdv(id)])
+    if (pdv.value?.pdv_id !== id) return
+    perte.value = p.items[0] ?? null
+    actions.value = a
+    suiviEnErreur.value = false
+  }
+  catch (err) {
+    console.warn('Suivi du statut indisponible', err)
+    perte.value = null
+    actions.value = []
+    suiviEnErreur.value = true
+  }
+}
+
 async function charger() {
   if (!pdv.value) return
+  void chargerSuivi()
   loading.value = true
   try {
     const [h, c] = await Promise.all([

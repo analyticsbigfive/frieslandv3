@@ -2,6 +2,12 @@
 // Logique testable des actions commerciales (lot 3.5) et de la fraîcheur de
 // visite (lot 3.2). Les composants n'y ajoutent que de l'affichage.
 import type { ActionCommerciale, ActionCommercialeStatut, TypeActionCommerciale } from '~/types'
+import { TYPE_CORRECTION } from './pertesPerfectStore'
+
+/** La clôture de cette action exige une photo (déclencheur action_commerciale_cloture). */
+export function photoExigee(action: Pick<ActionCommerciale, 'type_code'>): boolean {
+  return action.type_code === TYPE_CORRECTION
+}
 
 export const TYPES_ACTION_DEFAUT: TypeActionCommerciale[] = [
   { code: 'activation_ssr', libelle: 'Activation SSR', ordre: 10, actif: true },
@@ -111,7 +117,7 @@ export function lienWhatsApp(tel: string | null | undefined, message: string): s
 // Message récapitulatif des actions ouvertes d'un merchandiseur.
 export function messageActionsPourMerchandiser(
   prenom: string | null | undefined,
-  actions: (Pick<ActionCommerciale, 'type_code' | 'echeance' | 'commentaire' | 'statut'> & { pdv?: { nom_pdv?: string | null } | null; type?: { libelle?: string } | null })[],
+  actions: (Pick<ActionCommerciale, 'type_code' | 'echeance' | 'commentaire' | 'statut' | 'corrections'> & { pdv?: { nom_pdv?: string | null } | null; type?: { libelle?: string } | null })[],
   auteur?: string | null,
 ): string {
   const ouvertes = actions.filter(estOuverte)
@@ -119,7 +125,8 @@ export function messageActionsPourMerchandiser(
     const type = a.type?.libelle || a.type_code
     const ech = a.echeance ? ` — avant le ${new Date(a.echeance).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}` : ''
     const com = a.commentaire ? ` (${a.commentaire})` : ''
-    return `${i + 1}. ${a.pdv?.nom_pdv || 'PDV'} : ${type}${ech}${com}`
+    const cor = a.corrections?.length ? `\n   - ${a.corrections.join('\n   - ')}` : ''
+    return `${i + 1}. ${a.pdv?.nom_pdv || 'PDV'} : ${type}${ech}${com}${cor}`
   })
   const tete = `Bonjour ${prenom || ''}`.trim() + `, voici ${ouvertes.length > 1 ? 'les actions à réaliser' : "l'action à réaliser"} sur tes points de vente :`
   const pied = auteur ? `\nMerci de les marquer « Faite » dans l'application. — ${auteur}` : '\nMerci de les marquer « Faite » dans l\'application.'
