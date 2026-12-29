@@ -71,7 +71,7 @@ function disponibilite(pptx: PptxGenJS, c: CriteresPerfectStore, q: QuantitesSta
   }
   const { cles, situations } = exemple
   titre(slide, `Disponibilité : ${pluriel(cles.length, 'référence')} ${cles.length > 1 ? 'donnent' : 'donne'} ${situations[1].dispo} % en ${exemple.nom.toLowerCase().replace(/ (\w)$/, m => m.toUpperCase())}`,
-    'Chaque famille compte autant. Dans une famille, une référence pèse selon ses ventes')
+    'Chaque famille compte autant. Dans une famille, chaque référence a un poids fixé par FrieslandCampina')
 
   const gauche = 6
   sousTitre(slide, 'Poids de chaque référence dans sa famille', MARGE, 1.45, gauche)

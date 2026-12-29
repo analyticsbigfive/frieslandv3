@@ -143,8 +143,9 @@
               Le total par famille et par canal doit faire 100 %.
             </p>
             <p>
-              Les poids de ce tableau sont les poids cibles, appelés « taux revus » dans le fichier du client. Ils sont distincts
-              des poids calculés sur les ventes (« taux de vente »). Pour ajouter une référence au calcul : Paramètres › Référentiels › Poids des références.
+              Les poids de ce tableau sont les « taux revus » du fichier du client. Le calcul Perfect Store les utilise :
+              la note d'une famille additionne les poids des références disponibles. Les poids calculés sur les ventes
+              (« taux de vente ») ne servent plus au calcul. Pour ajouter une référence : Paramètres › Référentiels › Poids des références.
             </p>
           </div>
         </div>
@@ -738,7 +739,7 @@ async function recalculateAll() {
       const { data, error } = await supabase.rpc('recalculer_perfect_store_lot' as any, {
         p_limit: LOT,
         p_offset: offset,
-        p_base_calcul: 'taux_vente',
+        // Pas de p_base_calcul : la base décide (base_calcul_perfect_store()).
       })
       if (error) throw error
       const n = Number(data || 0)

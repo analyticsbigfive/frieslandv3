@@ -109,7 +109,7 @@ begin
 end $$;
 
 -- 5) Recalcul explicite des 6 visites démo
-select calculer_perfect_store(id,'taux_vente') from visites where pdv_id like 'DEMO-PS-%';
+select calculer_perfect_store(id) from visites where pdv_id like 'DEMO-PS-%';
 
 commit;
 

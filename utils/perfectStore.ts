@@ -12,6 +12,14 @@ import {
 import { releveSku } from './products'
 
 export type PerfectBasis = 'taux_vente' | 'taux_revu'
+/**
+ * Poids lus par le calcul Perfect Store (Système B). Fichier client « BIG FIVE
+ * KPI UPDATE » du 27/12/2026 : la note d'une catégorie additionne les poids
+ * « TAUX REVU » des produits disponibles (BR 150g = 65 % en GT, et non 74,94 %).
+ * Même valeur que la fonction SQL base_calcul_perfect_store() : changer les
+ * deux ensemble.
+ */
+export const BASE_POIDS_SCORE: PerfectBasis = 'taux_revu'
 export type TradeType = 'GT' | 'MT'
 export type PerfectTier = 'FLAGSHIP' | 'VIP' | 'CORE' | 'BASIC'
 
@@ -344,13 +352,13 @@ export function libelleSansSeuil(type: string | null | undefined): string {
 /**
  * Aperçu Perfect Store (Système B) pour une visite. Réplique exacte de la
  * fonction SQL calculer_perfect_store : moyenne des catégories EVAP/IMP/SCM
- * évaluables, gating conjonctif par dispo_rayon_min.
+ * évaluables, gating conjonctif par dispo_rayon_min. Poids : BASE_POIDS_SCORE.
  */
 export function scoreVisiteB(
   data: VisiteData,
   pdv: ScorePdvB,
   refs: PerfectStoreRefsB,
-  basis: PerfectBasis = 'taux_vente',
+  basis: PerfectBasis = BASE_POIDS_SCORE,
 ): PerfectStoreResultB {
   const produits: any = (data as any)?.produits || {}
   const sg = trouverParTypePdv(refs.segmentGrade, pdv.sous_categorie_pdv)

@@ -7,6 +7,7 @@ import type { QuantitesStandards } from '~/utils/disponibiliteStandards'
 import type { CompteNiveau } from '~/utils/recapPerfectStore'
 import { construirePresentationStandards } from '~/utils/standardsPptx'
 import { construireCriteres, type CriteresPerfectStore, type ReferencePhare } from '~/utils/criteresPerfectStore'
+import { BASE_POIDS_SCORE } from '~/utils/perfectStore'
 
 export function useCriteresPerfectStore() {
   const supabase = useSupabaseClient() as any
@@ -48,8 +49,8 @@ export function useCriteresPerfectStore() {
       supabase.from('reference_produit').select('id, nom, role, categorie_produit(code)').order('id'),
       supabase.from('seuil_disponibilite').select('reference_produit_id, segment, grade, quantite_min'),
       supabase.from('seuil_disponibilite_mt').select('reference_produit_id, segment_mt, quantite_min, facings'),
-      // Le calcul lit « taux_vente » ; les poids cibles (« taux_revu ») n'y entrent pas.
-      supabase.from('poids_reference').select('reference_produit_id, canal, poids').eq('base_calcul', 'taux_vente'),
+      // Les poids que le calcul lit (BASE_POIDS_SCORE) : « taux revus » du fichier client.
+      supabase.from('poids_reference').select('reference_produit_id, canal, poids').eq('base_calcul', BASE_POIDS_SCORE),
     ])
     for (const r of [references, seuils, seuilsMt, poids]) {
       if (r.error) throw r.error

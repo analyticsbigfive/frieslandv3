@@ -1,5 +1,10 @@
 # `compute_perfect_store` — formule exacte & tests de parité
 
+> **29/12/2026.** Ce document décrit l'ANCIEN calcul (`compute_perfect_store`), qu'aucun écran ne lit plus.
+> Le calcul en service est `calculer_perfect_store` (voir `docs/GUIDE-ADMINISTRATION.md`, §3). Il note avec
+> les poids « TAUX REVU » du fichier client « BIG FIVE KPI UPDATE » (`base_calcul_perfect_store()` en SQL,
+> `BASE_POIDS_SCORE` dans `utils/perfectStore.ts`). L'ancien calcul garde son défaut `taux_vente`.
+
 > Référence d'implémentation : fonction SQL `compute_perfect_store` (migration `013_016_perfect_store.sql`).
 > Le scorer TS `utils/perfectStore.ts` doit produire **exactement** ces résultats.
 >

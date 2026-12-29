@@ -217,6 +217,7 @@
 
 <script setup lang="ts">
 import { fetchAllRows } from '~/utils/fetchAll'
+import { BASE_POIDS_SCORE } from '~/utils/perfectStore'
 import { AGENCES_DEFAUT, DIRECTIONS, libelleDirection } from '~/utils/agences'
 import { catalogueProduits, getSkus, getSkuLabel } from '~/utils/products'
 import { messageUtilisateur } from '~/utils/supabaseErrors'
@@ -253,8 +254,8 @@ function lirePoint(texte: unknown): [number, number] | null {
 // -- Enumérations métier (Système B) --------------------------------------
 const CANAUX = ['GT', 'MT']
 const BASES = [
-  { value: 'taux_vente', label: 'Poids selon les ventes (taux de vente)' },
-  { value: 'taux_revu', label: 'Poids cible (taux revu)' },
+  { value: 'taux_revu', label: 'Taux revu (utilisé par le calcul)' },
+  { value: 'taux_vente', label: 'Taux de vente (ancien, hors calcul)' },
 ]
 const GRADES = ['A', 'B', 'C']
 const DISPO_SEGMENTS = ['Boutique', 'Minimarket', 'Kiosque', 'Aboki', 'Pushcart', 'TableTop', 'Porridge']
@@ -1462,10 +1463,10 @@ const defs: Def[] = [
     fields: [
       { key: 'reference_produit_id', label: 'Référence', type: 'select', opts: referenceOpts, required: true, lockEdit: true },
       { key: 'canal', label: 'Canal', type: 'select', opts: () => CANAUX_OPTS, required: true, lockEdit: true },
-      { key: 'base_calcul', label: 'Pondération', type: 'select', opts: () => BASES, required: true, lockEdit: true, hint: 'Poids selon les ventes, ou poids cible fixé dans le fichier du client.' },
+      { key: 'base_calcul', label: 'Pondération', type: 'select', opts: () => BASES, required: true, lockEdit: true, hint: 'Le calcul Perfect Store lit les taux revus, fixés dans le fichier du client.' },
       { key: 'poids', label: 'Poids (de 0 à 1)', type: 'num', required: true, step: 0.0001, min: 0, max: 1, hint: 'Ex. 0,25 pour 25 %. Le total par famille et par canal doit faire 1.' },
     ],
-    blank: () => ({ reference_produit_id: null, canal: 'GT', base_calcul: 'taux_vente', poids: 0 }),
+    blank: () => ({ reference_produit_id: null, canal: 'GT', base_calcul: BASE_POIDS_SCORE, poids: 0 }),
     fill: r => ({ ...r }),
     rowKey: r => `${r.reference_produit_id}|${r.canal}|${r.base_calcul}`,
     search: r => `${refNameOf(r.reference_produit_id)} ${r.canal}`.toLowerCase(),

@@ -4,7 +4,8 @@
 // récapitulatif des pages Critères et Standards (24/12/2026).
 //
 // Les calculs suivent calculer_dispo_categorie (SQL, source de vérité) : dans
-// une famille, chaque référence pèse son poids de vente ; la note est la moyenne
+// une famille, chaque référence pèse son poids « taux revu » (fichier client du
+// 27/12/2026, BASE_POIDS_SCORE) ; la note est la moyenne
 // arrondie des familles qui ont au moins un seuil pour le type et le grade.
 import { listeFrancaise, type CriteresPerfectStore, type NiveauCritere, type SegmentCritere } from './criteresPerfectStore'
 
@@ -19,7 +20,7 @@ export interface QuantitesStandards {
   references: ReferenceStandard[]
   seuils: SeuilStandard[]
   seuilsMt: SeuilMtStandard[]
-  /** Poids de vente (base « taux_vente »), les seuls utilisés par le calcul. */
+  /** Poids « taux revus » (BASE_POIDS_SCORE), les seuls utilisés par le calcul. */
   poids: PoidsStandard[]
 }
 

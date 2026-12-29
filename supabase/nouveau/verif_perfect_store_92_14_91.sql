@@ -7,6 +7,9 @@
 --            = les 3 profils du fichier source.
 -- Read-only. Dépend des migrations 4 (référentiel), 6 (pont) + patch 6b.
 -- ⚠️ Remplace l'ancienne version (Path 2, tables transactionnelles supprimées).
+-- 29/12/2026 : le calcul lit désormais les « taux revus » (93 / 22 / 90, voir
+-- verif_poids_taux_revu.sql). Ce contrôle garde les anciens poids, demandés
+-- explicitement ('taux_vente').
 -- ============================================================================
 
 with cas(visite, data, attendu) as (values
@@ -22,8 +25,8 @@ with cas(visite, data, attendu) as (values
 )
 select
   cas.visite,
-  calculer_dispo_categorie(cas.data, 'evap', 'GT', 'Boutique', 'A') as score_obtenu,
+  calculer_dispo_categorie(cas.data, 'evap', 'GT', 'Boutique', 'A', 'taux_vente') as score_obtenu,
   cas.attendu                                                       as score_attendu,
-  (calculer_dispo_categorie(cas.data, 'evap', 'GT', 'Boutique', 'A') = cas.attendu) as ok
+  (calculer_dispo_categorie(cas.data, 'evap', 'GT', 'Boutique', 'A', 'taux_vente') = cas.attendu) as ok
 from cas
 order by cas.visite;
