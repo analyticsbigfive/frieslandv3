@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { BASE_POIDS_SCORE, calculerDisponibiliteRayon, disponibiliteAtteinte, estDisponible, jugerCategories, texteSeuilsCategorie, textesSousSeuil, libelleSansSeuil, normaliserTypePdv, scoreVisiteB, trouverParTypePdv, type PerfectStoreRefsB } from '../utils/perfectStore'
+import { BASE_POIDS_SCORE, calculerDisponibiliteRayon, disponibiliteAtteinte, estDisponible, jugerCategories, promotionEnCours, texteSeuilsCategorie, textesSousSeuil, libelleSansSeuil, normaliserTypePdv, scoreVisiteB, trouverParTypePdv, type PerfectStoreRefsB } from '../utils/perfectStore'
 
 // Poids « TAUX REVU » du fichier client « BIG FIVE KPI UPDATE vf SEND » (onglets
 // DISPONIBILITE, ligne 11). Ce sont les poids du calcul depuis le 29/12/2026
@@ -315,6 +315,23 @@ describe('disponibiliteAtteinte — la règle seule (miroir de la fonction SQL)'
     expect(texteSeuilsCategorie(S)).toBe('EVAP 60 %, IMP 70 %')
     expect(textesSousSeuil(jugerCategories({ evap: 45, imp: 69, scm: 0 }, S))).toEqual(['EVAP 45 % (minimum 60 %)', 'IMP 69 % (minimum 70 %)'])
     expect(textesSousSeuil(jugerCategories({ evap: 60, imp: 70, scm: 0 }, S))).toEqual([])
+  })
+})
+
+describe('promotionEnCours — une seule lecture pour le score et les écrans', () => {
+  it('en promotion seulement si la réponse est « Oui »', () => {
+    expect(promotionEnCours({ visibilite: { promotion_applicable: true } })).toBe(true)
+    expect(promotionEnCours({ visibilite: { promotion_applicable: false } })).toBe(false)
+  })
+
+  it('une visite sans réponse ne compte pas comme « en promotion »', () => {
+    // Anciennes visites (avant septembre 2026) et visites importées.
+    expect(promotionEnCours({ visibilite: {} })).toBe(false)
+    expect(promotionEnCours({ visibilite: { promotion_applicable: null } })).toBe(false)
+    expect(promotionEnCours({})).toBe(false)
+    expect(promotionEnCours(null)).toBe(false)
+    // Une valeur autre que le booléen « vrai » n'est pas une réponse « Oui ».
+    expect(promotionEnCours({ visibilite: { promotion_applicable: 'true' } })).toBe(false)
   })
 })
 

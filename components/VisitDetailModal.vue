@@ -291,7 +291,7 @@ const LIBELLES_PRIX: Record<Exclude<PrixReleve, null>, string> = {
   contradictoire: 'Contradictoire',
 }
 import type { Visite } from '~/types'
-import { BASE_POIDS_SCORE, libelleSansSeuil, statutNiveauVisite, tradeTypeForCanal, trouverParTypePdv, type PerfectStoreResultB } from '~/utils/perfectStore'
+import { BASE_POIDS_SCORE, libelleSansSeuil, promotionEnCours, statutNiveauVisite, tradeTypeForCanal, trouverParTypePdv, type PerfectStoreResultB } from '~/utils/perfectStore'
 import { visibilityElementObserved, visibilitySegmentForPdv, FALLBACK_VISIBILITY_ELEMENTS } from '~/utils/visibilityStandards'
 import { photosAffichables } from '~/utils/visitePhotos'
 import { catalogueProduits, categoriesProduitsActives, getCategoryDef, releveSku, type DisponibiliteReleve, type PrixReleve } from '~/utils/products'
@@ -386,7 +386,7 @@ const productDetail = computed(() => {
     .filter(cat => cat.items.length)
 })
 
-const promotionApplicable = computed(() => (props.visite?.data as any)?.visibilite?.promotion_applicable === true)
+const promotionApplicable = computed(() => promotionEnCours(props.visite?.data))
 
 const visibilitySegment = computed(() => {
   const sousCategorie = props.visite?.pdv?.sous_categorie_pdv || ''

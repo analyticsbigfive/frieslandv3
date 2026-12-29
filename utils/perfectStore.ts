@@ -513,7 +513,7 @@ export function scoreVisiteB(
 
   const segment = trouverParTypePdv(refs.visibilitySegmentMap, pdv.sous_categorie_pdv)?.segment
     ?? visibilitySegmentForPdv(pdv.sous_categorie_pdv)
-  const promotionApplicable = (data as any)?.visibilite?.promotion_applicable === true
+  const promotionApplicable = promotionEnCours(data)
   const tierKey = (code: string) => {
     const normalized = code.trim().toLowerCase()
     if (normalized.startsWith('flagship')) return 'flagship'
@@ -603,6 +603,17 @@ export function scoreVisiteB(
  * accusait le point de vente d'un relevé incomplet.
  */
 export type StatutNiveauVisite = 'atteint' | 'non_conforme' | 'non_evalue'
+/**
+ * Une promotion est-elle en cours pendant la visite ? Oui seulement si le
+ * merchandiser a répondu « Oui » (`promotion_applicable === true`), comme le
+ * moteur SQL. Une visite sans réponse (avant septembre 2026, ou importée) ne
+ * compte pas comme « en promotion » : la question ne lui a pas été posée.
+ * Un seul endroit pour le score, le détail de visite et le récapitulatif.
+ */
+export function promotionEnCours(data: unknown): boolean {
+  return (data as any)?.visibilite?.promotion_applicable === true
+}
+
 export function statutNiveauVisite(r: Pick<PerfectStoreResultB, 'tierAtteint' | 'osaPondere'> | null | undefined): StatutNiveauVisite {
   if (!r) return 'non_evalue'
   const code = String(r.tierAtteint ?? '').trim()

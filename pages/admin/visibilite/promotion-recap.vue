@@ -177,6 +177,7 @@
 <script setup lang="ts">
 import { STATUT } from '~/utils/chartPalette'
 import { isModernTrade as isCanalModernTrade } from '~/utils/canal'
+import { promotionEnCours } from '~/utils/perfectStore'
 
 definePageMeta({ middleware: ['auth', 'admin'], layout: 'admin' })
 
@@ -187,7 +188,9 @@ const { fetchConformity, byLevel } = useVisibilityConformity()
 const page = ref(1)
 
 const isModernTrade = (v: any) => isCanalModernTrade(v.pdv?.canal)
-const promoApplicable = (v: any) => (v?.data?.visibilite?.promotion_applicable) !== false
+// Comme le moteur du score : en promotion seulement si la réponse est « Oui ».
+// Les visites sans réponse (anciennes ou importées) ne comptent pas.
+const promoApplicable = (v: any) => promotionEnCours(v?.data)
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0)
 
 // Nombres à la française (« 9 587 »).
