@@ -38,6 +38,18 @@
           {{ f.label }}
         </button>
       </div>
+      <!-- État des lieux Perfect Store du périmètre, et PDV à corriger. -->
+      <NuxtLink
+        to="/mobile/perfect-store"
+        class="mobile-card flex min-h-12 items-center gap-3 p-3 text-left transition active:scale-[0.99]"
+      >
+        <UIcon name="i-heroicons-trophy" class="h-5 w-5 shrink-0 text-fc-red" aria-hidden="true" />
+        <span class="min-w-0 flex-1">
+          <strong class="block text-sm font-semibold text-gray-900 dark:text-gray-100">Perfect Store de votre périmètre</strong>
+          <span class="block text-xs text-gray-600 dark:text-gray-300">État des lieux et points de vente à corriger</span>
+        </span>
+        <UIcon name="i-heroicons-chevron-right" class="h-5 w-5 shrink-0 text-gray-400" aria-hidden="true" />
+      </NuxtLink>
       <div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
         <span>{{ filtered.length }} visite{{ filtered.length > 1 ? 's' : '' }} · {{ perimetreLabel }}</span>
         <span v-if="todayCount" class="font-semibold text-fc-red">{{ todayCount }} aujourd'hui</span>

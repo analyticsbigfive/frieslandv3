@@ -11,8 +11,10 @@ import {
   scoreVisiteB,
   type PerfectStoreRefsB,
   type PerfectStoreResultB,
+  type SeuilCategorie,
 } from '~/utils/perfectStore'
-import type { PertesPerfectStore, TypePerte } from '~/utils/pertesPerfectStore'
+import type { ComparaisonPerte, PertesPerfectStore, TypePerte } from '~/utils/pertesPerfectStore'
+import { carteVisite, niveauSuivant, type CarteVisitePerfectStore, type ResultatVisite } from '~/utils/reportingPerfectStore'
 import type { VisiteData } from '~/types'
 
 export interface PerfectStoreGlobalKpi {
@@ -764,6 +766,48 @@ export function usePerfectStore() {
     return data as PertesPerfectStore
   }
 
+  /** Notes minimales par famille (EVAP 60 %, IMP 70 %). Vide si la table manque encore. */
+  async function fetchSeuilsCategorie(): Promise<SeuilCategorie[]> {
+    const { data, error } = await supabase.from('seuil_disponibilite_categorie' as any).select('seuil_min, categorie_produit(code)')
+    if (error) {
+      console.warn('seuil_disponibilite_categorie indisponible (migration 20261229110000 ?)', error.message)
+      return []
+    }
+    return (data || []).map((r: any) => ({
+      code: (Array.isArray(r.categorie_produit) ? r.categorie_produit[0] : r.categorie_produit)?.code ?? '',
+      seuil_min: r.seuil_min == null ? null : Number(r.seuil_min),
+    })).filter((r: SeuilCategorie) => r.code)
+  }
+
+  /**
+   * Carte Perfect Store d'une visite (application mobile) : niveau atteint,
+   * notes par famille, et ce qui manque pour le niveau suivant. `null` si la
+   * visite n'a pas de résultat (visite sans relevé). Les manques viennent de
+   * perfect_store_comparaison appelée sur la visite elle-même ; si cet appel
+   * échoue, la carte garde le niveau et les notes.
+   */
+  async function fetchCarteVisite(visiteId: string): Promise<CarteVisitePerfectStore | null> {
+    const [res, niv, seuils] = await Promise.all([
+      supabase.from('resultat_perfect_store' as any)
+        .select('niveau, score_global, dispo_rayon_evap, dispo_rayon_imp, dispo_rayon_scm, visibilite, promotion')
+        .eq('visite_id', visiteId).maybeSingle(),
+      supabase.from('niveau_perfect_store' as any).select('code, rang'),
+      fetchSeuilsCategorie(),
+    ])
+    if (res.error) throw res.error
+    if (!res.data) return null
+    const resultat = res.data as unknown as ResultatVisite
+    const vise = niveauSuivant(resultat.niveau, ((niv.data || []) as any[]).map(n => ({ code: n.code, rang: Number(n.rang) })))
+    let comparaison: ComparaisonPerte | null = null
+    // Au plus haut niveau, on compare au niveau atteint : rien ne manque.
+    const { data, error } = await (supabase.rpc as any)('perfect_store_comparaison', {
+      p_visite_avant: visiteId, p_visite_apres: visiteId, p_niveau: vise ?? resultat.niveau,
+    })
+    if (error) console.warn('perfect_store_comparaison indisponible', error.message)
+    else comparaison = (data as ComparaisonPerte) ?? null
+    return carteVisite(resultat, seuils, vise, comparaison)
+  }
+
   return {
     refs,
     dashboardError,
@@ -787,5 +831,7 @@ export function usePerfectStore() {
     fetchPresenceSkus,
     fetchPertes,
     fetchMesPertes,
+    fetchSeuilsCategorie,
+    fetchCarteVisite,
   }
 }
