@@ -54,35 +54,35 @@
            quel niveau. Le NOMBRE avant le taux : un pourcentage seul ne dit pas
            sur quoi il porte. -->
       <section class="admin-surface p-4 sm:p-5" aria-label="Perfect Stores sur la période">
-        <div class="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
-          <div>
-            <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">Perfect Stores</p>
-            <p class="mt-1.5 text-3xl font-bold leading-none tabular-nums text-slate-900 dark:text-white">
-              {{ fmtNombre(global.pdv_perfect_stores) }}
-            </p>
-            <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
-              {{ fmtPct(global.pdv_perfect_store_pct) }} des {{ fmtNombre(global.pdv_scores) }} points de vente visités · {{ periodeLabel }}
-            </p>
+        <!-- Suivi du statut (réunion de décembre 2026) : un point de vente déjà
+             réussi reste « acquis » même s'il a un problème ensuite. Le nombre
+             d'avant reste, sous son vrai nom : conformes à la dernière visite. -->
+        <dl class="grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-4">
+          <div v-for="c in chiffresStatut" :key="c.cle">
+            <dt class="text-sm font-semibold text-slate-700 dark:text-slate-200">{{ c.titre }}</dt>
+            <dd class="mt-1.5 text-3xl font-bold leading-none tabular-nums text-slate-900 dark:text-white">{{ c.valeur }}</dd>
+            <dd class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ c.detail }}</dd>
           </div>
+        </dl>
 
-          <!-- Répartition par niveau : échelle ordonnée, du plus exigeant au non conforme. -->
-          <div v-if="repartitionNiveaux.length" class="w-full min-w-0 lg:w-auto lg:max-w-2xl lg:flex-1">
-            <div class="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
-              <span
-                v-for="n in repartitionNiveaux.filter(x => x.nb > 0)"
-                :key="n.cle"
-                class="h-full first:rounded-l-full last:rounded-r-full"
-                :style="{ width: `${n.part}%`, minWidth: '4px', backgroundColor: n.couleur }"
-              />
-            </div>
-            <ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2">
-              <li v-for="n in repartitionNiveaux" :key="n.cle" class="inline-flex items-baseline gap-1.5">
-                <span class="h-2.5 w-2.5 shrink-0 self-center rounded-full" :style="{ backgroundColor: n.couleur }" aria-hidden="true" />
-                <strong class="text-base font-semibold tabular-nums text-slate-900 dark:text-white">{{ fmtNombre(n.nb) }}</strong>
-                <span class="text-sm text-slate-600 dark:text-slate-300">{{ n.libelle }}</span>
-              </li>
-            </ul>
+        <!-- Répartition par niveau : échelle ordonnée, du plus exigeant au non conforme. -->
+        <div v-if="repartitionNiveaux.length" class="mt-5 border-t border-slate-200 pt-4 dark:border-slate-700">
+          <p class="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">Niveau à la dernière visite de la période</p>
+          <div class="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+            <span
+              v-for="n in repartitionNiveaux.filter(x => x.nb > 0)"
+              :key="n.cle"
+              class="h-full first:rounded-l-full last:rounded-r-full"
+              :style="{ width: `${n.part}%`, minWidth: '4px', backgroundColor: n.couleur }"
+            />
           </div>
+          <ul class="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+            <li v-for="n in repartitionNiveaux" :key="n.cle" class="inline-flex items-baseline gap-1.5">
+              <span class="h-2.5 w-2.5 shrink-0 self-center rounded-full" :style="{ backgroundColor: n.couleur }" aria-hidden="true" />
+              <strong class="text-base font-semibold tabular-nums text-slate-900 dark:text-white">{{ fmtNombre(n.nb) }}</strong>
+              <span class="text-sm text-slate-600 dark:text-slate-300">{{ n.libelle }}</span>
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -1050,6 +1050,26 @@ const periodeLabel = computed(() => libellePlage({ debut: periode.value.debut, f
 
 // Seuils de tier (live depuis les référentiels), triés du + exigeant au - exigeant
 const tiers = computed(() => [...(refs.value?.tierConfig || [])].sort((a, b) => b.rang - a.rang))
+// En tête de page : acquis, additionnels, à corriger, puis le nombre d'avant.
+// Les trois premiers manquent tant que la migration du 29/12 n'est pas appliquée.
+const chiffresStatut = computed(() => {
+  const g = global.value
+  if (!g) return []
+  const conformes = {
+    cle: 'conformes',
+    titre: 'Conformes à la dernière visite',
+    valeur: fmtNombre(g.pdv_perfect_stores),
+    detail: `${fmtPct(g.pdv_perfect_store_pct)} des ${fmtNombre(g.pdv_scores)} points de vente visités · ${periodeLabel.value}`,
+  }
+  if (g.pdv_acquis == null) return [conformes]
+  return [
+    { cle: 'acquis', titre: 'Perfect Stores acquis', valeur: fmtNombre(g.pdv_acquis), detail: 'réussis au moins une fois, à la fin de la période' },
+    { cle: 'additionnels', titre: 'Additionnels', valeur: fmtNombre(g.pdv_additionnels ?? 0), detail: `première réussite · ${periodeLabel.value}` },
+    { cle: 'a-corriger', titre: 'À corriger', valeur: fmtNombre(g.pdv_a_corriger ?? 0), detail: 'acquis, sans niveau à leur dernière visite évaluée' },
+    conformes,
+  ]
+})
+
 const seuilsDisponibilite = computed(() => texteSeuilsCategorie(refs.value?.seuilsCategorie) || 'Non défini')
 const tierStoreLists = computed(() => tiers.value.map(tier => ({
   code: tier.ps_tier,

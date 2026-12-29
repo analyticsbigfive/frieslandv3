@@ -156,7 +156,8 @@ export interface CoverageKpi {
 
 /**
  * Retour de dashboard_perfect_store_filtre : les KPI Perfect Store en base PDV
- * distincts (un PDV = sa dernière visite scorée de la période), la couverture
+ * distincts (un PDV = sa dernière visite scorée de la période : `pdv_perfect_stores`
+ * = « conformes à la dernière visite »), le suivi du statut, la couverture
  * effective (PDV uniques / parc) et la couverture des visites (tous passages).
  */
 export interface PerfectStoreDashboardKpi extends PerfectStoreGlobalKpi {
@@ -164,6 +165,16 @@ export interface PerfectStoreDashboardKpi extends PerfectStoreGlobalKpi {
   pdv_perfect_stores: number
   pdv_perfect_store_pct: number | null
   pdv_non_conformes: number
+  /**
+   * Suivi du statut (réunion de décembre 2026). Absents tant que la migration
+   * 20261229120000 n'est pas appliquée.
+   * Acquis : déjà réussis au moins une fois, à la fin de la période.
+   * Additionnels : première réussite dans la période.
+   * À corriger : acquis dont la dernière visite évaluée n'a plus de niveau.
+   */
+  pdv_acquis?: number
+  pdv_additionnels?: number
+  pdv_a_corriger?: number
   par_niveau: PerfectStoreNiveauCount[]
   pdv_vus: number
   pdv_total: number

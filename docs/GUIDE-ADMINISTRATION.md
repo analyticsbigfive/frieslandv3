@@ -328,9 +328,17 @@ haut en bas :
    listes sont filtrées. Chaque filtre actif apparaît en pastille ;
    « Réinitialiser » revient à la vue réseau. Division `ABIDJAN` = South ;
    `UP COUNTRY` = North.
-2. **Perfect Stores** : nombre de PDV au standard, leur part parmi les PDV
-   visités sur la période et la répartition par niveau (Flagship, VIP, Core,
-   Basic, Non conforme).
+2. **Suivi du statut** (réunion de décembre 2026), quatre nombres :
+   - **Perfect Stores acquis** : PDV réussis au moins une fois, à la fin de
+     la période. La première réussite est cherchée dans tout l'historique ;
+   - **Additionnels** : PDV dont la première réussite est dans la période ;
+   - **À corriger** : PDV acquis dont la dernière visite évaluée n'a plus de
+     niveau ;
+   - **Conformes à la dernière visite** : le nombre d'avant (PDV au standard
+     à leur dernière visite de la période), avec sa part parmi les PDV
+     visités.
+   Dessous, la répartition par niveau à la dernière visite (Flagship, VIP,
+   Core, Basic, Non conforme). Une visite sans relevé est ignorée.
 3. **Quatre indicateurs** : Points de vente visités (X / Y et %, sur le parc
    actif), Disponibilité en rayon (OSA pondérée), Assortiment moyen, Score
    global moyen.
