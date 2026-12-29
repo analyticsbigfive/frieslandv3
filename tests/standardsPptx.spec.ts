@@ -3,7 +3,7 @@ import PptxGenJS from 'pptxgenjs'
 import JSZip from 'jszip'
 import { construireCriteres } from '../utils/criteresPerfectStore'
 import {
-  disponibiliteSimulee, gradesSansQuantite, niveauPermis, referencesCles, type QuantitesStandards,
+  gradesSansQuantite, jugerDisponibilite, notesSimulees, referencesCles, type QuantitesStandards,
 } from '../utils/disponibiliteStandards'
 import { construirePresentationStandards, nomFichierStandards } from '../utils/standardsPptx'
 import { entreeCriteres } from './fixtures/criteresPerfectStore'
@@ -30,14 +30,15 @@ const textes = async (criteres = c, quantites = q) => {
 }
 
 describe('présentation des standards Perfect Store', () => {
-  it('calcule la disponibilité comme la base : poids ramenés à la famille, moyenne des familles', () => {
+  it('calcule la disponibilité comme la base : poids ramenés à la famille, une note par famille', () => {
     // EVAP 0,6 / 0,8 = 75 % ; IMP 100 % (la référence sans poids ne compte pas).
-    expect(disponibiliteSimulee(q, 'Boutique', 'A', new Set([1, 3]))).toBe(88)
-    expect(disponibiliteSimulee(q, 'Boutique', 'A', new Set([2, 3]))).toBe(63)
-    expect(disponibiliteSimulee(q, 'Boutique', 'B', new Set([1]))).toBeNull()
-    expect(niveauPermis(c, 88)?.libelle).toBe('VIP')
-    expect(niveauPermis(c, 59)).toBeNull()
-    expect(niveauPermis(c, null)).toBeNull()
+    expect(notesSimulees(q, 'Boutique', 'A', new Set([1, 3]))).toEqual({ evap: 75, imp: 100 })
+    expect(notesSimulees(q, 'Boutique', 'A', new Set([2, 3]))).toEqual({ evap: 25, imp: 100 })
+    expect(notesSimulees(q, 'Boutique', 'B', new Set([1]))).toEqual({})
+    // EVAP 60 %, IMP 70 % : la moyenne (63 %) ne rattrape pas une famille sous sa note minimale.
+    expect(jugerDisponibilite(c, { evap: 75, imp: 100 }).ok).toBe(true)
+    expect(jugerDisponibilite(c, { evap: 25, imp: 100 }).ok).toBe(false)
+    expect(jugerDisponibilite(c, {}).ok).toBe(false)
   })
 
   it('trouve la référence clé de chaque famille et les grades sans quantité', () => {
@@ -49,17 +50,25 @@ describe('présentation des standards Perfect Store', () => {
     const s = await textes()
     expect(s).toHaveLength(1 + 2 + 4 + c.segments.length + 1)
     expect(s[0]).toContain('Standards en vigueur le 24 décembre 2026')
-    expect(s[2]).toContain('2 références donnent 88 % en boutique A')
-    expect(s[6]).toContain('Flagship : 95 % de disponibilité')
+    expect(s[1]).toContain('Disponibilité Évaporé (EVAP) : note minimum 60 %')
+    expect(s[1]).toContain('compté pour information, il ne bloque plus')
+    expect(s[2]).toContain('Disponibilité : il faut EVAP 60 %, IMP 70 %, à tous les niveaux')
+    expect(s[2]).toContain('BR 150g et BR 15g seulement EVAP 75 %, IMP 100 % Atteinte')
+    expect(s[2]).toContain('Toutes sauf BR 150g EVAP 25 %, IMP 100 % Insuffisante')
+    expect(s[6]).toContain('Flagship : la disponibilité (EVAP 60 %, IMP 70 %)')
+    expect(s.join(' ')).not.toContain('assortiment minimum')
     expect(s[6]).toContain('Plus demandé')
     expect(s[8]).toContain('Si cette référence manque')
     expect(s[9]).toContain('Boutique B')
   })
 
   it('suit un critère modifié et supporte une base vide', async () => {
-    const modifie = construireCriteres({ ...entreeCriteres, niveaux: entreeCriteres.niveaux.map(n => (n.rang === 4 ? { ...n, dispo_rayon_min: 90 } : n)) })
-    expect((await textes(modifie))[6]).toContain('Flagship : 90 %')
-    const rien = construireCriteres({ niveaux: [], assortiments: [], elements: [], standards: [], heros: [] })
+    const modifie = construireCriteres({ ...entreeCriteres, seuilsCategorie: [{ code: 'EVAP', seuil_min: 80 }, { code: 'IMP', seuil_min: 70 }] })
+    const s = await textes(modifie)
+    expect(s[6]).toContain('Flagship : la disponibilité (EVAP 80 %, IMP 70 %)')
+    // BR 150g seule donne 75 % en EVAP : sous la nouvelle note minimale de 80 %.
+    expect(s[2]).toContain('BR 150g et BR 15g seulement EVAP 75 %, IMP 100 % Insuffisante')
+    const rien = construireCriteres({ niveaux: [], seuilsCategorie: [], assortiments: [], elements: [], standards: [], heros: [] })
     expect(await textes(rien, { references: [], seuils: [], seuilsMt: [], poids: [] })).toHaveLength(4)
   })
 

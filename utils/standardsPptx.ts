@@ -5,11 +5,11 @@
 // Calculs de disponibilité : utils/disponibiliteStandards.ts.
 import type PptxGenJS from 'pptxgenjs'
 import {
-  NIVEAUX_CROISSANTS, listeFrancaise, pctCritere,
+  NIVEAUX_CROISSANTS, listeFrancaise, pctCritere, texteSeuilsDisponibilite,
   type CriteresPerfectStore, type NiveauCritere, type SegmentCritere,
 } from './criteresPerfectStore'
 import {
-  GRADE_MT, SEGMENTS_QUANTITE, SEGMENT_MT, canalDe, disponibiliteSimulee, exempleDisponibilite, gradesDe, gradesSansQuantite, poidsDe, referencesComptees,
+  GRADE_MT, SEGMENTS_QUANTITE, SEGMENT_MT, canalDe, exempleDisponibilite, gradesDe, gradesSansQuantite, jugerDisponibilite, notesSimulees, poidsDe, referencesComptees, texteNotes,
   type ColonneGrade, type QuantitesStandards, type ReferenceStandard,
 } from './disponibiliteStandards'
 import {
@@ -26,18 +26,26 @@ const croissants = (c: CriteresPerfectStore) => NIVEAUX_CROISSANTS.map(cle => c.
 const segmentsControles = (c: CriteresPerfectStore) => c.segments
   .filter(sg => (SEGMENTS_QUANTITE[sg.segment] ?? []).some(s => c.assortiments.some(a => a.segment === s.segment)))
   .map(sg => sg.libelle.toLowerCase())
-const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 
 function niveaux(pptx: PptxGenJS, c: CriteresPerfectStore) {
   const slide = pptx.addSlide({ masterName: MAITRE })
   titre(slide, 'Les niveaux Perfect Store', 'Ce que l’application contrôle à chaque visite')
   const liste = croissants(c)
+  // Disponibilité : une note minimale par famille, la même à tous les niveaux.
+  const seuils = c.seuilsCategorie.filter(x => x.seuil_min != null)
   if (liste.length) {
-    tuiles(pptx, slide, liste.map(n => ({
-      libelle: `${n.libelle} : disponibilité minimum`,
-      valeur: pctCritere(n.dispoMin),
-      detail: `Visibilité ${pctCritere(n.visibiliteMin)} · Promotion ${pctCritere(n.promotionMin)}`,
-    })), 1.45)
+    tuiles(pptx, slide, [
+      ...seuils.map(x => ({
+        libelle: `Disponibilité ${LIBELLE_FAMILLE[x.code] ?? x.code} (${x.code}) : note minimum`,
+        valeur: pctCritere(x.seuil_min),
+        detail: 'La même à tous les niveaux',
+      })),
+      {
+        libelle: 'Visibilité exigée',
+        valeur: enEntier(c) ? '100 %' : 'Selon le niveau',
+        detail: `Elle donne le niveau : ${listeFrancaise(liste.map(n => n.libelle))}`,
+      },
+    ], 1.45)
   }
   else {
     vide(slide, 'Aucun niveau défini dans les standards.', MARGE, 1.45, UTILE, 1.45)
@@ -46,11 +54,11 @@ function niveaux(pptx: PptxGenJS, c: CriteresPerfectStore) {
   const phares = c.heros.length ? `, avec ${listeFrancaise(c.heros.map(h => h.nom))}` : ''
   const controles = segmentsControles(c)
   const regles: [string, string][] = [
-    ['Disponibilité. ', 'Chaque référence doit atteindre une quantité minimum en rayon. En supermarché, il faut aussi assez de facings.'],
-    ...(controles.length ? [[`Assortiment (${listeFrancaise(controles)}). `, `Un nombre minimum de références${phares}. Sinon : aucun niveau.`] as [string, string]] : []),
+    ['Disponibilité. ', `Une référence est disponible si elle atteint sa quantité minimum en rayon (en supermarché, il faut aussi assez de facings). La note d’une famille additionne le poids de ses références disponibles. Il faut ${texteSeuilsDisponibilite(c)}.`],
     ['Visibilité. ', enEntier(c) ? 'Tous les éléments exigés doivent être en place. S’il en manque un, le niveau n’est pas atteint.' : 'Les éléments exigés doivent être en place, au moins au pourcentage du niveau.'],
     ['Promotion. ', 'Contrôlée seulement si une promotion est en cours. Sans promotion, elle ne compte ni pour ni contre.'],
     ['Éléments facultatifs. ', 'Relevés pendant la visite, mais jamais bloquants.'],
+    ...(controles.length ? [[`Assortiment (${listeFrancaise(controles)}). `, `Nombre de références présentes${phares} : compté pour information, il ne bloque plus.`] as [string, string]] : []),
     ['Résultat. ', 'Le point de vente reçoit le niveau le plus haut dont toutes les conditions sont remplies. Sinon, il est non conforme.'],
   ]
   slide.addText(regles.flatMap(([gras, texte], i) => [
@@ -70,8 +78,8 @@ function disponibilite(pptx: PptxGenJS, c: CriteresPerfectStore, q: QuantitesSta
     return
   }
   const { cles, situations } = exemple
-  titre(slide, `Disponibilité : ${pluriel(cles.length, 'référence')} ${cles.length > 1 ? 'donnent' : 'donne'} ${situations[1].dispo} % en ${exemple.nom.toLowerCase().replace(/ (\w)$/, m => m.toUpperCase())}`,
-    'Chaque famille compte autant. Dans une famille, une référence pèse selon ses ventes')
+  titre(slide, `Disponibilité : il faut ${texteSeuilsDisponibilite(c)}, à tous les niveaux`,
+    'Chaque famille a sa note. Dans une famille, chaque référence a un poids fixé par FrieslandCampina')
 
   const gauche = 6
   sousTitre(slide, 'Poids de chaque référence dans sa famille', MARGE, 1.45, gauche)
@@ -95,13 +103,13 @@ function disponibilite(pptx: PptxGenJS, c: CriteresPerfectStore, q: QuantitesSta
   const x = MARGE + gauche + 0.45
   const w = UTILE - gauche - 0.45
   sousTitre(slide, `En ${exemple.nom} : ce que donne chaque situation`, x, 1.45, w)
-  tableau(slide, [{ titre: 'Références au seuil', largeur: 3.4 }, { titre: 'Disponibilité', largeur: 1.1, align: 'right' }, { titre: 'Niveau possible', largeur: 1.3, align: 'right' }],
+  tableau(slide, [{ titre: 'Références au seuil', largeur: 2.7 }, { titre: 'Notes', largeur: 1.9, align: 'right' }, { titre: 'Disponibilité', largeur: 1.2, align: 'right' }],
     situations.map((s): Cellule[] => [
       s.texte,
-      { text: s.dispo === null ? '—' : `${s.dispo} %`, bold: true, color: C.encre },
-      s.niveau?.libelle ?? { text: 'Aucun', color: C.baisse, bold: true },
+      { text: texteNotes(s.categories), bold: true, color: C.encre },
+      s.ok ? 'Atteinte' : { text: 'Insuffisante', color: C.baisse, bold: true },
     ]), { x, y: 1.8, w }, { taille: 11, hauteurLigne: 0.4 })
-  note(slide, `Niveau possible selon la disponibilité seule : il faut aussi la visibilité et, s’il est contrôlé, l’assortiment.${c.heros.length ? ` « Sauf » : la référence est en rayon, mais sous sa quantité minimum. Si une référence phare (${listeFrancaise(c.heros.map(h => h.nom))}) est absente, aucun niveau.` : ''}`, x, 4.4, w, 0.8)
+  note(slide, 'Disponibilité atteinte : chaque famille est au moins à sa note minimum. Il faut aussi la visibilité : c’est elle qui donne le niveau. « Sauf » : la référence est en rayon, mais sous sa quantité minimum.', x, 4.4, w, 0.8)
   sousTitre(slide, 'À faire sur le terrain', x, 5.3, w)
   slide.addText([
     `Contrôler d’abord ${listeFrancaise(cles.map(r => r.nom))}.`,
@@ -113,7 +121,7 @@ function disponibilite(pptx: PptxGenJS, c: CriteresPerfectStore, q: QuantitesSta
 /** Un niveau : les éléments exigés pour chaque type, ce qui s'ajoute en rouge. */
 function slideNiveau(pptx: PptxGenJS, c: CriteresPerfectStore, n: NiveauCritere, avant: NiveauCritere | null) {
   const slide = pptx.addSlide({ masterName: MAITRE })
-  titre(slide, `${n.libelle} : ${pctCritere(n.dispoMin)} de disponibilité et les éléments ci-dessous`,
+  titre(slide, `${n.libelle} : la disponibilité (${texteSeuilsDisponibilite(c)}) et les éléments ci-dessous`,
     avant ? `En rouge : ce qui s’ajoute par rapport à ${avant.libelle}` : 'Le premier niveau : en dessous, le point de vente est non conforme')
   if (!c.segments.length) {
     vide(slide, 'Aucune grille de visibilité paramétrée.', MARGE, 1.45, UTILE, 2)
@@ -142,11 +150,9 @@ function slideNiveau(pptx: PptxGenJS, c: CriteresPerfectStore, n: NiveauCritere,
       ...(avecRetires ? [{ text: retires(sg).join(', ') || '—', options: { ...o, color: C.discret } }] : []),
     ]),
   ], { x: MARGE, y: 1.45, w: UTILE, colW: colonnes.map(k => (k.largeur * UTILE) / total), rowH: [0.36, ...c.segments.map(() => Math.min(0.54, 4.4 / c.segments.length))], margin: [0, 0.08, 0, 0.08] })
-  const controles = segmentsControles(c)
   note(slide, [
     avecRetires ? `« Plus demandé » : exigé à ${avant!.libelle}, pas ici.` : '',
     'Les éléments facultatifs ne figurent pas ici.',
-    controles.length ? `L’assortiment minimum s’applique aussi : ${listeFrancaise(controles)}.` : '',
   ].filter(Boolean).join(' '), MARGE, 6.4, UTILE, 0.45)
 }
 
@@ -193,23 +199,23 @@ function slideType(pptx: PptxGenJS, c: CriteresPerfectStore, q: QuantitesStandar
   const assortiment = (g: ColonneGrade) => c.assortiments.find(a => a.segment === g.segment && a.grade === g.grade)
   const lignes: Cellule[][] = refs.map(r => [{ text: r.nom, bold: r.phare, color: C.encre }, ...grades.map(g => quantite(r, g))])
   if (grades.some(assortiment)) {
-    lignes.push([{ text: 'Références présentes, min.', bold: true, color: C.rouge }, ...grades.map(g => ({ text: String(assortiment(g)?.min_sku_presents ?? '—'), bold: true, color: C.rouge }))])
+    // Information seulement depuis le 29/12/2026 : ce minimum ne bloque plus.
+    lignes.push([{ text: 'Références présentes, min. (information)', color: C.texte }, ...grades.map(g => ({ text: String(assortiment(g)?.min_sku_presents ?? '—'), color: C.texte }))])
   }
   // Hauteur réduite : la remarque tient sous le tableau, au-dessus du pied de page.
   const hauteurLigne = Math.min(0.34, 4.55 / (lignes.length + 1))
   tableau(slide, [{ titre: 'Référence', largeur: 2.2 }, ...grades.map(g => ({ titre: g.libelle, largeur: 0.95, align: 'right' as const }))], lignes, { x, y: 1.68, w }, { taille: 10, hauteurLigne })
 
   // Peu de références : dire ce que coûte l'absence d'une seule.
-  const basMin = liste[0]?.dispoMin ?? 0
   const uneSeuleBloque = grades.filter(g => comptees.get(g)!.size).every(g => [...comptees.get(g)!].every((id) => {
     const reste = new Set([...comptees.get(g)!].filter(i => i !== id))
-    return (disponibiliteSimulee(q, g.segment, g.grade, reste) ?? 0) < basMin
+    return !jugerDisponibilite(c, notesSimulees(q, g.segment, g.grade, reste)).ok
   }))
   const sansQuantite = grades.filter(g => !comptees.get(g)!.size).map(g => g.libelle)
   const remarques = [
     sansQuantite.length ? `${listeFrancaise(sansQuantite)} : aucune quantité définie, donc aucun niveau possible.` : '',
     uneSeuleBloque ? (refs.length > 1 ? 'S’il manque une seule de ces références, aucun niveau n’est atteint.' : 'Si cette référence manque, aucun niveau n’est atteint.') : '',
-    refs.some(r => r.phare) ? `En gras : référence phare${grades.some(g => assortiment(g)?.heros_obligatoires) ? ', obligatoire' : ''}.` : '',
+    refs.some(r => r.phare) ? 'En gras : référence phare.' : '',
   ].filter(Boolean)
   if (remarques.length) note(slide, remarques.join(' '), x, 1.68 + hauteurLigne * (lignes.length + 1) + 0.12, w, 0.5)
 }

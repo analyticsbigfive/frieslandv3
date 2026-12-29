@@ -4,11 +4,13 @@ import type { EntreeCriteres } from '../../utils/criteresPerfectStore'
 // Extrait des standards de la base au 01/12/2026 (boutique et pushcart).
 export const entreeCriteres: EntreeCriteres = {
   niveaux: [
-    { code: 'BASIC PERFECT STORE', rang: 1, dispo_rayon_min: 60, visibilite_min: 100, promotion_min: 100 },
-    { code: 'FLAGSHIP STORE', rang: 4, dispo_rayon_min: 95, visibilite_min: 100, promotion_min: 100 },
-    { code: 'CORE PERFECT STORE', rang: 2, dispo_rayon_min: 75, visibilite_min: 100, promotion_min: 100 },
-    { code: 'VIP PERFECT STORE', rang: 3, dispo_rayon_min: 85, visibilite_min: 100, promotion_min: 100 },
+    { code: 'BASIC PERFECT STORE', rang: 1, visibilite_min: 100, promotion_min: 100 },
+    { code: 'FLAGSHIP STORE', rang: 4, visibilite_min: 100, promotion_min: 100 },
+    { code: 'CORE PERFECT STORE', rang: 2, visibilite_min: 100, promotion_min: 100 },
+    { code: 'VIP PERFECT STORE', rang: 3, visibilite_min: 100, promotion_min: 100 },
   ],
+  // Réunion du 29/12/2026 : note minimale par famille, la même à tous les niveaux.
+  seuilsCategorie: [{ code: 'IMP', seuil_min: 70 }, { code: 'SCM', seuil_min: null }, { code: 'EVAP', seuil_min: 60 }],
   assortiments: [
     { segment: 'Minimarket', grade: 'A', sku_cibles: 15, min_sku_presents: 10, heros_obligatoires: true },
     { segment: 'Boutique', grade: 'B', sku_cibles: 12, min_sku_presents: 8, heros_obligatoires: true },

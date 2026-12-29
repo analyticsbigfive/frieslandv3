@@ -11,8 +11,10 @@ import {
   scoreVisiteB,
   type PerfectStoreRefsB,
   type PerfectStoreResultB,
+  type SeuilCategorie,
 } from '~/utils/perfectStore'
-import type { PertesPerfectStore, TypePerte } from '~/utils/pertesPerfectStore'
+import type { ComparaisonPerte, PertesPerfectStore, TypePerte } from '~/utils/pertesPerfectStore'
+import { carteVisite, niveauSuivant, type CarteVisitePerfectStore, type ResultatVisite } from '~/utils/reportingPerfectStore'
 import type { VisiteData } from '~/types'
 
 export interface PerfectStoreGlobalKpi {
@@ -156,7 +158,8 @@ export interface CoverageKpi {
 
 /**
  * Retour de dashboard_perfect_store_filtre : les KPI Perfect Store en base PDV
- * distincts (un PDV = sa dernière visite scorée de la période), la couverture
+ * distincts (un PDV = sa dernière visite scorée de la période : `pdv_perfect_stores`
+ * = « conformes à la dernière visite »), le suivi du statut, la couverture
  * effective (PDV uniques / parc) et la couverture des visites (tous passages).
  */
 export interface PerfectStoreDashboardKpi extends PerfectStoreGlobalKpi {
@@ -164,6 +167,16 @@ export interface PerfectStoreDashboardKpi extends PerfectStoreGlobalKpi {
   pdv_perfect_stores: number
   pdv_perfect_store_pct: number | null
   pdv_non_conformes: number
+  /**
+   * Suivi du statut (réunion de décembre 2026). Absents tant que la migration
+   * 20261229120000 n'est pas appliquée.
+   * Acquis : déjà réussis au moins une fois, à la fin de la période.
+   * Additionnels : première réussite dans la période.
+   * À corriger : acquis dont la dernière visite évaluée n'a plus de niveau.
+   */
+  pdv_acquis?: number
+  pdv_additionnels?: number
+  pdv_a_corriger?: number
   par_niveau: PerfectStoreNiveauCount[]
   pdv_vus: number
   pdv_total: number
@@ -213,10 +226,19 @@ export interface PerfectStoreManqueItem {
   distributor_name: string | null
   niveau_actuel: string | null
   niveau_cible: string
+  /** Vrai si une famille est sous sa note minimale (EVAP 60 %, IMP 70 %), ou si rien n'est évaluable. */
   dispo_manque: boolean
+  /** Moyenne des familles : information. */
   dispo_rayon: number | null
-  dispo_rayon_min: number | null
+  /** Toujours faux depuis le 29/12/2026 : l'assortiment ne bloque plus. */
   assortiment_manque: boolean
+  /** Note et note minimale de chaque famille (absentes tant que la migration du 29/12 n'est pas appliquée). */
+  dispo_rayon_evap?: number | null
+  dispo_rayon_imp?: number | null
+  dispo_rayon_scm?: number | null
+  seuil_evap?: number | null
+  seuil_imp?: number | null
+  seuil_scm?: number | null
   visibilite_manques: string[]
   promotion_manques: string[]
 }
@@ -274,17 +296,20 @@ export function usePerfectStore() {
   async function fetchRefs(force = false) {
     if (loaded.value && !force && refs.value) return refs.value
     try {
-      const [corr, poids, seuils, assortiment, sg, niv, elements, standards, segmentMap, seuilsMt] = await Promise.all([
+      const [corr, poids, seuils, assortiment, sg, niv, elements, standards, segmentMap, seuilsMt, seuilsCat] = await Promise.all([
         supabase.from('correspondance_reference').select('categorie_jsonb, sku_key, reference_produit(nom, role)'),
         supabase.from('poids_reference').select('canal, base_calcul, poids, reference_produit(nom)'),
         supabase.from('seuil_disponibilite').select('segment, grade, quantite_min, reference_produit(nom)'),
         supabase.from('standard_assortiment').select('segment, grade, sku_cibles, min_sku_presents, heros_obligatoires'),
         supabase.from('segment_grade_type_pdv').select('segment, grade, type_pdv(nom, categorie_pdv(canal))'),
-        supabase.from('niveau_perfect_store').select('code, rang, dispo_rayon_min, visibilite_min, promotion_min').order('rang', { ascending: false }),
+        supabase.from('niveau_perfect_store').select('code, rang, visibilite_min, promotion_min').order('rang', { ascending: false }),
         supabase.from('element_visibilite').select('id, segment, code, nom, pilier, emplacement, optionnel'),
         supabase.from('standard_visibilite').select('segment, niveau_perfect_store, requis, element_visibilite(code)'),
         supabase.from('segment_visibilite_type_pdv').select('segment, type_pdv(nom)'),
         supabase.from('seuil_disponibilite_mt').select('segment_mt, quantite_min, facings, reference_produit(nom)'),
+        // Seuils par catégorie (EVAP 60 %, IMP 70 %). Sans cette table (migration
+        // du 29/12 pas encore appliquée), l'aperçu ne peut pas juger la disponibilité.
+        supabase.from('seuil_disponibilite_categorie').select('seuil_min, categorie_produit(code)'),
       ])
       const firstError = [corr, poids, seuils, assortiment, sg, niv, elements, standards, segmentMap].find(result => result.error)?.error
       if (firstError) throw firstError
@@ -332,13 +357,17 @@ export function usePerfectStore() {
         niveaux: (niv.data || []).map((n: any) => ({
           code: n.code,
           rang: n.rang,
-          dispo_rayon_min: n.dispo_rayon_min,
           visibilite_min: n.visibilite_min,
           promotion_min: n.promotion_min,
         })),
+        seuilsCategorie: (seuilsCat.data || []).map((r: any) => ({
+          code: one(r.categorie_produit)?.code ?? '',
+          seuil_min: r.seuil_min == null ? null : Number(r.seuil_min),
+        })).filter((r: any) => r.code),
         tierConfig: (niv.data || []).map((n: any) => ({
           ps_tier: n.code,
-          osa_min: n.dispo_rayon_min == null ? 0 : Number(n.dispo_rayon_min) / 100,
+          // Plus de seuil de disponibilité par niveau : voir seuilsCategorie.
+          osa_min: 0,
           assort_min: 1,
           visi_min: n.visibilite_min == null ? 0 : Number(n.visibilite_min) / 100,
           promo_min: n.promotion_min == null ? null : Number(n.promotion_min) / 100,
@@ -737,6 +766,48 @@ export function usePerfectStore() {
     return data as PertesPerfectStore
   }
 
+  /** Notes minimales par famille (EVAP 60 %, IMP 70 %). Vide si la table manque encore. */
+  async function fetchSeuilsCategorie(): Promise<SeuilCategorie[]> {
+    const { data, error } = await supabase.from('seuil_disponibilite_categorie' as any).select('seuil_min, categorie_produit(code)')
+    if (error) {
+      console.warn('seuil_disponibilite_categorie indisponible (migration 20261229110000 ?)', error.message)
+      return []
+    }
+    return (data || []).map((r: any) => ({
+      code: (Array.isArray(r.categorie_produit) ? r.categorie_produit[0] : r.categorie_produit)?.code ?? '',
+      seuil_min: r.seuil_min == null ? null : Number(r.seuil_min),
+    })).filter((r: SeuilCategorie) => r.code)
+  }
+
+  /**
+   * Carte Perfect Store d'une visite (application mobile) : niveau atteint,
+   * notes par famille, et ce qui manque pour le niveau suivant. `null` si la
+   * visite n'a pas de résultat (visite sans relevé). Les manques viennent de
+   * perfect_store_comparaison appelée sur la visite elle-même ; si cet appel
+   * échoue, la carte garde le niveau et les notes.
+   */
+  async function fetchCarteVisite(visiteId: string): Promise<CarteVisitePerfectStore | null> {
+    const [res, niv, seuils] = await Promise.all([
+      supabase.from('resultat_perfect_store' as any)
+        .select('niveau, score_global, dispo_rayon_evap, dispo_rayon_imp, dispo_rayon_scm, visibilite, promotion')
+        .eq('visite_id', visiteId).maybeSingle(),
+      supabase.from('niveau_perfect_store' as any).select('code, rang'),
+      fetchSeuilsCategorie(),
+    ])
+    if (res.error) throw res.error
+    if (!res.data) return null
+    const resultat = res.data as unknown as ResultatVisite
+    const vise = niveauSuivant(resultat.niveau, ((niv.data || []) as any[]).map(n => ({ code: n.code, rang: Number(n.rang) })))
+    let comparaison: ComparaisonPerte | null = null
+    // Au plus haut niveau, on compare au niveau atteint : rien ne manque.
+    const { data, error } = await (supabase.rpc as any)('perfect_store_comparaison', {
+      p_visite_avant: visiteId, p_visite_apres: visiteId, p_niveau: vise ?? resultat.niveau,
+    })
+    if (error) console.warn('perfect_store_comparaison indisponible', error.message)
+    else comparaison = (data as ComparaisonPerte) ?? null
+    return carteVisite(resultat, seuils, vise, comparaison)
+  }
+
   return {
     refs,
     dashboardError,
@@ -760,5 +831,7 @@ export function usePerfectStore() {
     fetchPresenceSkus,
     fetchPertes,
     fetchMesPertes,
+    fetchSeuilsCategorie,
+    fetchCarteVisite,
   }
 }

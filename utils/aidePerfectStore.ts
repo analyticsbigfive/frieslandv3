@@ -1,7 +1,7 @@
 // utils/aidePerfectStore.ts
 // Textes qui expliquent le calcul Perfect Store : page Critères et aide « ? »
 // (components/AidePerfectStore.vue). Les chiffres viennent des standards en base.
-import { listeFrancaise, pctCritere, segmentsAssortiment, type CriteresPerfectStore } from './criteresPerfectStore'
+import { listeFrancaise, segmentsAssortiment, texteSeuilsDisponibilite, type CriteresPerfectStore } from './criteresPerfectStore'
 
 export interface PilierExplique { titre: string, texte: string, note: string }
 
@@ -9,22 +9,14 @@ export interface PilierExplique { titre: string, texte: string, note: string }
 export const exigeesEnEntier = (c: CriteresPerfectStore): boolean => !!c.niveaux.length && c.niveaux.every(n =>
   (n.visibiliteMin == null || n.visibiliteMin >= 100) && (n.promotionMin == null || n.promotionMin >= 100))
 
-/** Les quatre contrôles, dans l'ordre du calcul. */
+/** Les trois contrôles dans l'ordre du calcul, puis l'assortiment (information). */
 export function piliersPerfectStore(c: CriteresPerfectStore): PilierExplique[] {
   const entier = exigeesEnEntier(c)
-  const seuils = [...c.niveaux].reverse().map(n => `${n.libelle} ${pctCritere(n.dispoMin)}`).join(', ')
   return [
     {
       titre: 'Disponibilité',
-      texte: `Chaque référence relevée doit atteindre la quantité minimale fixée pour le type de point de vente ; en supermarché (MT), il faut aussi le nombre de facings minimum. Seuil par niveau : ${seuils}.`,
-      note: 'Une seule unité en rayon, c\'est une présence, pas une disponibilité. La note est la moyenne des familles EVAP, IMP et SCM, chaque référence pesant selon son poids.',
-    },
-    {
-      titre: 'Assortiment',
-      texte: c.assortiments.length
-        ? `${listeFrancaise(segmentsAssortiment(c))} : un nombre minimum de références présentes${c.heros.length ? `, dont ${listeFrancaise(c.heros.map(h => h.nom))}` : ''}.`
-        : 'Aucun standard d\'assortiment paramétré : ce critère ne s\'applique pas.',
-      note: c.assortiments.length ? 'Même exigence à tous les niveaux : sans elle, aucun niveau.' : '',
+      texte: `Une référence est disponible quand elle atteint la quantité minimale fixée pour le type de point de vente ; en supermarché (MT), il faut aussi le nombre de facings minimum. Chaque famille a une note : la somme des poids de ses références disponibles. Note minimale, la même à tous les niveaux : ${texteSeuilsDisponibilite(c)}.`,
+      note: 'Une seule unité en rayon, c\'est une présence, pas une disponibilité. Une famille sans note minimale (SCM) ne bloque pas. Une famille que le type de point de vente ne vend pas non plus.',
     },
     {
       titre: 'Visibilité',
@@ -36,6 +28,13 @@ export function piliersPerfectStore(c: CriteresPerfectStore): PilierExplique[] {
       texte: `Contrôlée seulement quand une promotion s'applique pendant la visite : ${entier ? 'tous les éléments de promotion exigés doivent alors être présents' : 'les éléments de promotion exigés doivent alors atteindre le seuil du niveau'}.`,
       note: 'Sans promotion en cours, ce critère est ignoré.',
     },
+    {
+      titre: 'Assortiment (information)',
+      texte: c.assortiments.length
+        ? `${listeFrancaise(segmentsAssortiment(c))} : le nombre de références présentes est compté et affiché${c.heros.length ? `, avec ${listeFrancaise(c.heros.map(h => h.nom))}` : ''}.`
+        : 'Aucun standard d\'assortiment paramétré.',
+      note: 'Depuis le 29/12/2026, il ne bloque plus aucun niveau.',
+    },
   ]
 }
 
@@ -44,6 +43,7 @@ export function etapesNiveau(c: CriteresPerfectStore): string[] {
   const noms = c.niveaux.map(n => n.libelle)
   if (!noms.length) return []
   return [
+    'La disponibilité est la même condition à tous les niveaux. C\'est la visibilité qui donne le niveau.',
     `L'application essaie d'abord ${noms[0]}. Si toutes les conditions sont remplies, le point de vente est ${noms[0]}.`,
     ...(noms.length > 1 ? [`Sinon, elle essaie ${noms.slice(1).join(', puis ')}.`] : []),
     `Si ${noms[noms.length - 1]} échoue aussi, le point de vente est non conforme.`,
@@ -53,6 +53,6 @@ export function etapesNiveau(c: CriteresPerfectStore): string[] {
 export const RAISONS_NON_CONFORME = [
   'Une référence est en rayon, mais sous sa quantité minimum : elle compte pour zéro.',
   'Il manque un seul élément de visibilité exigé à Basic.',
-  'En boutique ou en superette, il manque une référence phare, ou trop peu de références sont présentes.',
+  'La note d\'une famille est sous sa note minimale. Le plus souvent, la référence qui pèse le plus n\'atteint pas sa quantité.',
   'Le type de point de vente n\'a pas de quantités minimum, ou pas de grille de visibilité.',
 ]

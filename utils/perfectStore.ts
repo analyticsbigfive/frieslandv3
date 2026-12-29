@@ -12,6 +12,14 @@ import {
 import { releveSku } from './products'
 
 export type PerfectBasis = 'taux_vente' | 'taux_revu'
+/**
+ * Poids lus par le calcul Perfect Store (Système B). Fichier client « BIG FIVE
+ * KPI UPDATE » du 27/12/2026 : la note d'une catégorie additionne les poids
+ * « TAUX REVU » des produits disponibles (BR 150g = 65 % en GT, et non 74,94 %).
+ * Même valeur que la fonction SQL base_calcul_perfect_store() : changer les
+ * deux ensemble.
+ */
+export const BASE_POIDS_SCORE: PerfectBasis = 'taux_revu'
 export type TradeType = 'GT' | 'MT'
 export type PerfectTier = 'FLAGSHIP' | 'VIP' | 'CORE' | 'BASIC'
 
@@ -276,14 +284,94 @@ export interface PerfectStoreRefsB {
     requis: boolean
   }[]
   visibilitySegmentMap: { type_pdv_nom: string; segment: VisibilitySegment }[]
-  /** Niveaux Perfect Store : disponibilité + visibilité parfaite + promotion optionnelle. */
+  /**
+   * Niveaux Perfect Store : visibilité parfaite + promotion si elle s'applique.
+   * `dispo_rayon_min` (ancien seuil par niveau) n'est plus lu par le calcul.
+   */
   niveaux: {
     code: string
     rang: number
-    dispo_rayon_min: number | null
+    dispo_rayon_min?: number | null
     visibilite_min: number | null
     promotion_min: number | null
   }[]
+  /**
+   * Note minimale par catégorie (table seuil_disponibilite_categorie) :
+   * EVAP 60 %, IMP 70 %, SCM sans seuil. Seuil vide = la catégorie ne bloque pas.
+   */
+  seuilsCategorie: SeuilCategorie[]
+}
+
+/** Seuil de disponibilité d'une catégorie (code « EVAP », « IMP », « SCM »). */
+export interface SeuilCategorie { code: string; seuil_min: number | null }
+
+/** Une catégorie jugée : sa note, son seuil, et si elle bloque. */
+export interface CategorieJugee {
+  /** Code en majuscules : EVAP, IMP, SCM. */
+  code: string
+  note: number | null
+  seuil: number | null
+  /** Vrai si la catégorie a un seuil, une note, et que la note est sous le seuil. */
+  sousSeuil: boolean
+}
+
+const CATEGORIES_DISPONIBILITE = ['evap', 'imp', 'scm'] as const
+
+/**
+ * Détail de la règle de disponibilité, catégorie par catégorie.
+ * `notes` : clés en minuscules (evap, imp, scm), comme `dispoCategorie`.
+ */
+export function jugerCategories(
+  notes: Record<string, number | null | undefined>,
+  seuils: readonly SeuilCategorie[] | null | undefined,
+): CategorieJugee[] {
+  return CATEGORIES_DISPONIBILITE.map((cat) => {
+    const code = cat.toUpperCase()
+    const brut = seuils?.find(s => String(s.code).toUpperCase() === code)?.seuil_min
+    const seuil = brut == null || !Number.isFinite(Number(brut)) ? null : Number(brut)
+    const n = notes[cat]
+    const note = n == null || !Number.isFinite(Number(n)) ? null : Number(n)
+    return { code, note, seuil, sousSeuil: seuil != null && note != null && note < seuil }
+  })
+}
+
+const pctEntier = (v: number) => `${Math.round(v).toLocaleString('fr-FR')} %`
+
+/** « EVAP 60 %, IMP 70 % » : les catégories qui ont un seuil. Vide si aucune. */
+export function texteSeuilsCategorie(seuils: readonly SeuilCategorie[] | null | undefined): string {
+  return jugerCategories({}, seuils).filter(c => c.seuil != null).map(c => `${c.code} ${pctEntier(c.seuil!)}`).join(', ')
+}
+
+/** Catégories jugées à partir d'une ligne qui porte notes et seuils (perfect_store_manques_filtre). */
+export function categoriesDeLigne(l: {
+  dispo_rayon_evap?: number | null, dispo_rayon_imp?: number | null, dispo_rayon_scm?: number | null
+  seuil_evap?: number | null, seuil_imp?: number | null, seuil_scm?: number | null
+}): CategorieJugee[] {
+  return jugerCategories(
+    { evap: l.dispo_rayon_evap, imp: l.dispo_rayon_imp, scm: l.dispo_rayon_scm },
+    [{ code: 'EVAP', seuil_min: l.seuil_evap ?? null }, { code: 'IMP', seuil_min: l.seuil_imp ?? null }, { code: 'SCM', seuil_min: l.seuil_scm ?? null }],
+  )
+}
+
+/** « EVAP 45 % (minimum 60 %) » pour chaque catégorie sous son seuil. */
+export function textesSousSeuil(categories: readonly CategorieJugee[]): string[] {
+  return categories.filter(c => c.sousSeuil).map(c => `${c.code} ${pctEntier(c.note!)} (minimum ${pctEntier(c.seuil!)})`)
+}
+
+/**
+ * Règle de disponibilité d'un magasin (réunion du 29/12/2026), miroir de la
+ * fonction SQL `disponibilite_atteinte` :
+ *  - une catégorie qui a un seuil et une note doit atteindre son seuil ;
+ *  - une catégorie sans seuil (SCM) ou sans note (un pushcart n'a pas d'EVAP)
+ *    ne bloque pas ;
+ *  - il faut au moins une catégorie avec un seuil et une note.
+ */
+export function disponibiliteAtteinte(
+  notes: Record<string, number | null | undefined>,
+  seuils: readonly SeuilCategorie[] | null | undefined,
+): boolean {
+  const juge = jugerCategories(notes, seuils)
+  return juge.some(c => c.seuil != null && c.note != null) && !juge.some(c => c.sousSeuil)
 }
 
 export interface PerfectStoreResultB {
@@ -297,6 +385,10 @@ export interface PerfectStoreResultB {
   promotionTaux: number | null
   /** Détail par catégorie EVAP/IMP/SCM (dispo en %, ou null si non évaluable). */
   dispoCategorie: Record<string, number | null>
+  /** Verdict de disponibilité : chaque catégorie qui a un seuil l'atteint. */
+  dispoOk: boolean
+  /** Note et seuil de chaque catégorie, pour l'affichage. */
+  categories: CategorieJugee[]
   isPerfectStore: boolean
   tierAtteint: string | null
 }
@@ -343,14 +435,18 @@ export function libelleSansSeuil(type: string | null | undefined): string {
 
 /**
  * Aperçu Perfect Store (Système B) pour une visite. Réplique exacte de la
- * fonction SQL calculer_perfect_store : moyenne des catégories EVAP/IMP/SCM
- * évaluables, gating conjonctif par dispo_rayon_min.
+ * fonction SQL calculer_perfect_store_complet :
+ *  - disponibilité : note EVAP et note IMP face à leur seuil (seuilsCategorie) ;
+ *  - visibilité à 100 % du niveau : elle donne le niveau ;
+ *  - promotion à 100 % seulement si une promotion est en cours.
+ * L'assortiment (minimum de produits, produits phares) est calculé pour
+ * information : il ne bloque plus. Poids : BASE_POIDS_SCORE.
  */
 export function scoreVisiteB(
   data: VisiteData,
   pdv: ScorePdvB,
   refs: PerfectStoreRefsB,
-  basis: PerfectBasis = 'taux_vente',
+  basis: PerfectBasis = BASE_POIDS_SCORE,
 ): PerfectStoreResultB {
   const produits: any = (data as any)?.produits || {}
   const sg = trouverParTypePdv(refs.segmentGrade, pdv.sous_categorie_pdv)
@@ -392,8 +488,12 @@ export function scoreVisiteB(
     dispoCategorie[cat] = poids.length ? calculerDisponibiliteRayon(poids, dispo) : null
   }
 
+  // Moyenne des catégories notées : affichée et gardée dans le score global.
+  // Elle ne décide plus du Perfect Store.
   const cats = Object.values(dispoCategorie).filter((x): x is number => x !== null)
   const dispoRayon = cats.length ? Math.round(cats.reduce((a, b) => a + b, 0) / cats.length) : null
+  const categories = jugerCategories(dispoCategorie, refs.seuilsCategorie)
+  const dispoOk = disponibiliteAtteinte(dispoCategorie, refs.seuilsCategorie)
 
   const assortmentStandard = refs.assortmentStandards.find(item =>
     item.segment === dispoSegment && item.grade === grade,
@@ -413,7 +513,7 @@ export function scoreVisiteB(
 
   const segment = trouverParTypePdv(refs.visibilitySegmentMap, pdv.sous_categorie_pdv)?.segment
     ?? visibilitySegmentForPdv(pdv.sous_categorie_pdv)
-  const promotionApplicable = (data as any)?.visibilite?.promotion_applicable === true
+  const promotionApplicable = promotionEnCours(data)
   const tierKey = (code: string) => {
     const normalized = code.trim().toLowerCase()
     if (normalized.startsWith('flagship')) return 'flagship'
@@ -451,21 +551,19 @@ export function scoreVisiteB(
   for (const candidate of niveaux) {
     const visibility = rateFor(candidate.code, 'visibilite')
     const promotion = promotionApplicable ? rateFor(candidate.code, 'promotion') : null
-    const availabilityOk = dispoRayon != null
-      && candidate.dispo_rayon_min != null
-      && dispoRayon >= candidate.dispo_rayon_min
     const visibilityOk = visibility != null
       && visibility * 100 >= (candidate.visibilite_min ?? 100)
-    const assortmentOk = assortimentTaux == null
-      || (assortimentTaux >= 1 && herosPresents === true)
+    // Comme en base : une promotion en cours sans élément de promotion défini
+    // pour ce type de point de vente (taux nul) ne bloque pas.
     const promotionOk = !promotionApplicable
-      || (promotion != null && promotion * 100 >= (candidate.promotion_min ?? 100))
+      || promotion == null
+      || promotion * 100 >= (candidate.promotion_min ?? 100)
 
     if (candidate === niveaux.at(-1)) {
       visibiliteTaux = visibility
       promotionTaux = promotion
     }
-    if (availabilityOk && assortmentOk && visibilityOk && promotionOk) {
+    if (dispoOk && visibilityOk && promotionOk) {
       niveau = candidate.code
       visibiliteTaux = visibility
       promotionTaux = promotion
@@ -491,6 +589,8 @@ export function scoreVisiteB(
     visibiliteTaux,
     promotionTaux,
     dispoCategorie,
+    dispoOk,
+    categories,
     isPerfectStore: niveau !== null,
     tierAtteint: niveau,
   }
@@ -503,6 +603,17 @@ export function scoreVisiteB(
  * accusait le point de vente d'un relevé incomplet.
  */
 export type StatutNiveauVisite = 'atteint' | 'non_conforme' | 'non_evalue'
+/**
+ * Une promotion est-elle en cours pendant la visite ? Oui seulement si le
+ * merchandiser a répondu « Oui » (`promotion_applicable === true`), comme le
+ * moteur SQL. Une visite sans réponse (avant septembre 2026, ou importée) ne
+ * compte pas comme « en promotion » : la question ne lui a pas été posée.
+ * Un seul endroit pour le score, le détail de visite et le récapitulatif.
+ */
+export function promotionEnCours(data: unknown): boolean {
+  return (data as any)?.visibilite?.promotion_applicable === true
+}
+
 export function statutNiveauVisite(r: Pick<PerfectStoreResultB, 'tierAtteint' | 'osaPondere'> | null | undefined): StatutNiveauVisite {
   if (!r) return 'non_evalue'
   const code = String(r.tierAtteint ?? '').trim()

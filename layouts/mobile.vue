@@ -218,7 +218,7 @@ const pageTitle = computed(() => {
     '/mobile/aide-gps': 'Aide GPS',
     '/mobile/equipe': "Visites de l'équipe",
     '/mobile/actions': 'Actions commerciales',
-    '/mobile/perfect-store': 'PDV à corriger',
+    '/mobile/perfect-store': 'Perfect Store',
     '/mobile/coaching': 'Field coaching',
     '/mobile/coaching/new': 'Nouveau field coaching',
   }

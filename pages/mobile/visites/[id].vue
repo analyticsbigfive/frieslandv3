@@ -54,6 +54,10 @@
         </div>
       </div>
 
+      <!-- Résultat Perfect Store de cette visite (réunion de décembre 2026) :
+           niveau, notes par famille, et ce qui manque pour le niveau suivant. -->
+      <CartePerfectStoreVisite :visite-id="visite.id" />
+
       <!-- Produits : quantités relevées par SKU. Le commercial arrive au PDV en
            sachant ce qui est en rayon et ce qui est en rupture, pas seulement
            si la famille est « présente ». -->

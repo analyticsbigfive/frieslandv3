@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  construireCriteres, libelleElement, listeFrancaise, pctCritere, segmentsAssortiment, texteEcart, texteExigences,
+  construireCriteres, libelleElement, listeFrancaise, pctCritere, segmentsAssortiment, texteEcart, texteExigences, texteSeuilsDisponibilite,
 } from '../utils/criteresPerfectStore'
 import { entreeCriteres } from './fixtures/criteresPerfectStore'
 
@@ -8,9 +8,15 @@ describe('critères Perfect Store', () => {
   const c = construireCriteres(entreeCriteres)
 
   it('ramène les codes de niveau aux clés et les classe du plus haut au plus bas', () => {
-    expect(c.niveaux.map(n => [n.cle, n.libelle, n.dispoMin])).toEqual([
-      ['FLAGSHIP', 'Flagship', 95], ['VIP', 'VIP', 85], ['CORE', 'Core', 75], ['BASIC', 'Basic', 60],
+    expect(c.niveaux.map(n => [n.cle, n.libelle])).toEqual([
+      ['FLAGSHIP', 'Flagship'], ['VIP', 'VIP'], ['CORE', 'Core'], ['BASIC', 'Basic'],
     ])
+  })
+
+  it('disponibilité : une note minimale par famille, dans l\'ordre EVAP, IMP, SCM', () => {
+    expect(c.seuilsCategorie).toEqual([{ code: 'EVAP', seuil_min: 60 }, { code: 'IMP', seuil_min: 70 }, { code: 'SCM', seuil_min: null }])
+    expect(texteSeuilsDisponibilite(c)).toBe('EVAP 60 %, IMP 70 %')
+    expect(texteSeuilsDisponibilite(construireCriteres({ ...entreeCriteres, seuilsCategorie: [] }))).toBe('Non défini')
   })
 
   it('garde les grilles par type de point de vente, dans l\'ordre d\'affichage', () => {

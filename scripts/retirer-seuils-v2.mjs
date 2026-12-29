@@ -45,6 +45,6 @@ console.log('seuils restants :', count)
 if (APPLY) {
   console.log('Recalcul Perfect Store (recalculer_tous_perfect_store)…')
   const t = Date.now()
-  const { data, error } = await s.rpc('recalculer_tous_perfect_store', { p_base_calcul: 'taux_vente' })
+  const { data, error } = await s.rpc('recalculer_tous_perfect_store')
   console.log(error ? 'échec recalcul : ' + error.message : `recalculé : ${data} visite(s) en ${Math.round((Date.now() - t) / 1000)} s`)
 }

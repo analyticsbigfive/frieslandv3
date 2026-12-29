@@ -7,7 +7,7 @@
 // ⚠️ Divergences B vs A (décisions actées) :
 //   - distributeur : champ `national` (booléen) à la place de trade_type GT/MT.
 //   - les 179 AREA du fichier sont stockées dans `zone` et exposées via `areas`.
-//   - poids : pas de `basis` en B -> exposé en dur 'taux_vente'.
+//   - poids : `basis` = poids_reference.base_calcul (le calcul lit BASE_POIDS_SCORE).
 //   - type PDV : pas de `tier` en B (le grade vit dans segment_grade_type_pdv).
 import { fetchAllRows } from '~/utils/fetchAll'
 

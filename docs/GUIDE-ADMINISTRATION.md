@@ -328,9 +328,17 @@ haut en bas :
    listes sont filtrées. Chaque filtre actif apparaît en pastille ;
    « Réinitialiser » revient à la vue réseau. Division `ABIDJAN` = South ;
    `UP COUNTRY` = North.
-2. **Perfect Stores** : nombre de PDV au standard, leur part parmi les PDV
-   visités sur la période et la répartition par niveau (Flagship, VIP, Core,
-   Basic, Non conforme).
+2. **Suivi du statut** (réunion de décembre 2026), quatre nombres :
+   - **Perfect Stores acquis** : PDV réussis au moins une fois, à la fin de
+     la période. La première réussite est cherchée dans tout l'historique ;
+   - **Additionnels** : PDV dont la première réussite est dans la période ;
+   - **À corriger** : PDV acquis dont la dernière visite évaluée n'a plus de
+     niveau ;
+   - **Conformes à la dernière visite** : le nombre d'avant (PDV au standard
+     à leur dernière visite de la période), avec sa part parmi les PDV
+     visités.
+   Dessous, la répartition par niveau à la dernière visite (Flagship, VIP,
+   Core, Basic, Non conforme). Une visite sans relevé est ignorée.
 3. **Quatre indicateurs** : Points de vente visités (X / Y et %, sur le parc
    actif), Disponibilité en rayon (OSA pondérée), Assortiment moyen, Score
    global moyen.
@@ -358,7 +366,12 @@ est sur `Piloter › Activité` (`/admin/activite`).
 
 ## 3. Comment le niveau Perfect Store est calculé
 
-**Perfect Store = Disponibilité (OSA) + Assortiment + Visibilité + Promotion (optionnelle).**
+**Perfect Store = Disponibilité (EVAP et IMP) + Visibilité + Promotion (si une promotion est en cours).**
+
+Règle du client, réunion du 29/12/2026 : la disponibilité se juge par famille
+(EVAP au moins 60 %, IMP au moins 70 %). Elle est la même à tous les niveaux :
+c'est la visibilité qui donne le niveau. L'assortiment (nombre de références
+présentes) et la SCM restent affichés, pour information, sans bloquer.
 
 À chaque visite enregistrée, le moteur (`calculer_perfect_store`) calcule :
 
@@ -375,42 +388,53 @@ est sur `Piloter › Activité` (`/admin/activite`).
      segment/grade ;
    - **supermarchés (MT)** : quantité ≥ minimum **et** faces en rayon
      (facings) ≥ minimum (règle ET des standards MT).
-   La disponibilité rayon est la moyenne des 3 catégories. Attention :
-   disponibilité ≠ présence. Présence = au moins 1 unité ; disponibilité =
-   quantité minimale atteinte.
-3. **Assortiment** : nombre de références présentes ≥ minimum du
-   segment/grade ; références prioritaires (hero SKU, rôle « phare » dans la
-   liste « Références ») obligatoires si configuré.
+   Attention : disponibilité ≠ présence. Présence = au moins 1 unité ;
+   disponibilité = quantité minimale atteinte.
+3. **Disponibilité du point de vente** : « atteinte » si chaque famille qui a
+   une note minimale l'atteint (EVAP ≥ 60 %, IMP ≥ 70 %). Une famille sans
+   note minimale (SCM) ou sans note (aucune quantité définie pour ce type de
+   PDV) ne bloque pas. Il faut au moins une famille jugée : un pushcart est
+   jugé sur l'IMP seule, un kiosque sur l'EVAP seule. La moyenne des familles
+   (« disponibilité rayon ») reste affichée, mais ne décide plus.
+   L'**assortiment** (références présentes, références phares) est calculé et
+   affiché pour information.
 4. **Visibilité** : part des éléments **exigés** du niveau qui sont
    installés (matrice par segment). Les éléments marqués optionnels ne
    pénalisent jamais.
 5. **Promotion** : évaluée seulement si « promotion applicable » a été coché
    sur la visite ; sinon exclue du score.
 
-Les poids utilisés par le moteur sont ceux de la base `taux_vente`
-(paramètre `p_base_calcul`, valeur par défaut du calcul à la saisie et du
-recalcul global). Voir la remarque du §4 sur les poids cibles.
+Les poids utilisés par le moteur sont les « taux revus » du fichier client
+« BIG FIVE KPI UPDATE » (base `taux_revu`, décision du 28/12/2026). Exemple :
+BR 150g pèse 65 % de la note EVAP en boutique. Un seul endroit fixe cette
+base : la fonction SQL `base_calcul_perfect_store()`, valeur par défaut du
+calcul à la saisie et du recalcul global (`BASE_POIDS_SCORE` pour l'aperçu
+hors ligne).
 
 **Niveau atteint** = le plus haut niveau dont TOUS les critères passent :
 
-| Niveau | Dispo rayon min | Visibilité | Promotion (si applicable) |
+| Niveau | Disponibilité | Visibilité | Promotion (si applicable) |
 |---|---|---|---|
-| FLAGSHIP | ≥ 95 % | 100 % de l'exigé | 100 % |
-| VIP | ≥ 85 % | 100 % | 100 % |
-| CORE | ≥ 75 % | 100 % | 100 % |
-| BASIC | ≥ 60 % | 100 % | 100 % |
+| FLAGSHIP | EVAP ≥ 60 % et IMP ≥ 70 % | 100 % de l'exigé au niveau Flagship | 100 % |
+| VIP | la même | 100 % de l'exigé au niveau VIP | 100 % |
+| CORE | la même | 100 % de l'exigé au niveau Core | 100 % |
+| BASIC | la même | 100 % de l'exigé au niveau Basic | 100 % |
 
-En dessous de BASIC : « Non conforme ». Ces seuils s'éditent dans
-`Paramètres › Standards Perfect Store`, section « Seuils des niveaux ».
+En dessous de BASIC : « Non conforme ». Les notes minimales par famille
+s'éditent dans `Paramètres › Standards Perfect Store`, section
+« Disponibilité : note minimale par famille » (table
+`seuil_disponibilite_categorie`). Une case vide veut dire « ne bloque pas ».
+L'ancienne colonne `niveau_perfect_store.dispo_rayon_min` (95 / 85 / 75 / 60)
+n'est plus lue par le calcul.
 
 ---
 
 ## 4. Paramétrer les standards : où éditer quoi
 
 `Paramètres › Standards Perfect Store` (`/admin/perfect-store/standards`)
-présente cinq sections empilées, sans onglets : Seuils des niveaux,
-Assortiment, Poids des références dans la disponibilité, Visibilité exigée,
-Types de PDV. Un sommaire « Sur cette page » les liste sur grand écran.
+présente six sections empilées, sans onglets : Disponibilité (note minimale
+par famille), Seuils des niveaux, Assortiment (information), Poids des
+références dans la disponibilité, Visibilité exigée, Types de PDV. Un sommaire « Sur cette page » les liste sur grand écran.
 Admin et superviseur modifient ; les autres comptes qui ouvrent la page la
 consultent seulement. Chaque ligne s'enregistre par son bouton
 « Enregistrer ».
@@ -425,22 +449,22 @@ visibilité des types de PDV.
 |---|---|---|
 | Quantités minimales en boutiques (GT), par référence × segment × grade | `Paramètres › Référentiels`, liste « Seuils de disponibilité » | `seuil_disponibilite` |
 | Quantités et faces en rayon en supermarchés (MT), par référence × format (hypermarché, supermarché moyen, petit supermarché) | `Paramètres › Référentiels`, liste « Seuils de disponibilité, supermarchés (MT) » | `seuil_disponibilite_mt` |
-| Assortiment (références cibles, minimum présent, références prioritaires obligatoires) | `Paramètres › Standards Perfect Store`, section « Assortiment » | `standard_assortiment` |
-| Poids cibles des références (« taux revus », GT et MT, 100 % par famille et par canal) | `Paramètres › Standards Perfect Store`, section « Poids des références dans la disponibilité » | `poids_reference` (`base_calcul = 'taux_revu'`) |
-| Poids selon les ventes, ou ajouter une référence au calcul | `Paramètres › Référentiels`, liste « Poids des références » (colonne Pondération) | `poids_reference` (`taux_vente` ou `taux_revu`) |
+| Note minimale de disponibilité par famille (EVAP 60 %, IMP 70 %, SCM vide) | `Paramètres › Standards Perfect Store`, section « Disponibilité : note minimale par famille » | `seuil_disponibilite_categorie` |
+| Assortiment, pour information (références cibles, minimum présent, références prioritaires) | `Paramètres › Standards Perfect Store`, section « Assortiment (information) » | `standard_assortiment` |
+| Poids des références utilisés par le calcul (« taux revus », GT et MT, 100 % par famille et par canal) | `Paramètres › Standards Perfect Store`, section « Poids des références dans la disponibilité » | `poids_reference` (`base_calcul = 'taux_revu'`) |
+| Ajouter une référence au calcul (ligne « Taux revu ») ; anciens poids selon les ventes | `Paramètres › Référentiels`, liste « Poids des références » (colonne Pondération) | `poids_reference` (`taux_vente` ou `taux_revu`) |
 | Matrice de visibilité (éléments exigés par niveau et segment, caractère optionnel) | `Paramètres › Standards Perfect Store`, section « Visibilité exigée » (filtres Segment et Pilier) | `standard_visibilite` |
 | Rattacher un type de PDV à ses standards (grille de visibilité, segment et grade de disponibilité) | `Paramètres › Standards Perfect Store`, section « Types de PDV » | `segment_grade_type_pdv`, `segment_visibilite_type_pdv` |
-| Seuils des niveaux (95 / 85 / 75 / 60) | `Paramètres › Standards Perfect Store`, section « Seuils des niveaux » | `niveau_perfect_store` |
+| Seuils des niveaux (visibilité et promotion exigées) | `Paramètres › Standards Perfect Store`, section « Seuils des niveaux » | `niveau_perfect_store` |
 | Produits du formulaire (libellé, ordre, actif, seuil « stock bas ») | `Paramètres › Produits du formulaire` (`/admin/produits/seuils`) | `sku_thresholds` |
 | Relier un produit du formulaire à une référence notée | `Paramètres › Référentiels`, liste « Correspondance des références » | `correspondance_reference` |
 | Rôle d'une référence (phare, soutien, croissance, nouveauté, à retirer) | `Paramètres › Référentiels`, liste « Références » | `reference_produit.role` |
 
-**Poids cibles et poids du score.** La section « Poids des références dans
-la disponibilité » édite les poids `taux_revu`. Le moteur note, lui, avec les
-poids `taux_vente` (§3). Tant que ce choix n'est pas tranché, modifier un
-poids dans Standards ne change pas les scores ; pour changer les poids
-effectivement utilisés, éditer les lignes « Poids selon les ventes (taux de
-vente) » de la liste « Poids des références », puis recalculer.
+**Poids du score.** La section « Poids des références dans la
+disponibilité » édite les poids `taux_revu`, et le moteur note avec ces
+poids (§3). Modifier un poids dans Standards change donc les scores après un
+recalcul. Les lignes « Taux de vente » de la liste « Poids des références »
+sont gardées pour mémoire : le calcul ne les lit plus.
 
 ### Après TOUTE modification de standard : recalculer
 
@@ -1044,7 +1068,7 @@ en Boutique A : 24 → 30)
 | Symptôme | Cause probable | Correction |
 |---|---|---|
 | Les scores n'ont pas bougé après la modification d'un standard | Recalcul non lancé (le bandeau « recalcul en attente » le rappelle) | `Paramètres › Standards Perfect Store` : **Recalculer toutes les visites** |
-| Un poids modifié dans Standards ne change rien | La section édite les poids cibles (`taux_revu`), le moteur note avec `taux_vente` | Voir §4 ; liste « Poids des références », puis recalculer |
+| Un poids modifié dans Standards ne change rien | Recalcul non lancé, ou ligne modifiée en « Taux de vente » (hors calcul depuis le 29/12/2026) | Modifier la ligne « Taux revu », puis recalculer |
 | Un PDV « Non évaluable » ou dispo vide | Type du PDV non rattaché à un segment/grade | Standards, section « Types de PDV » : rattacher le type |
 | Un supermarché est noté 0 en visibilité | Visite saisie avant la matrice MT (anciens codes) | Refaire une visite (le formulaire propose les bons éléments) ou recalculer après correction |
 | Un PDV en supermarché (MT) chute en dispo alors que le stock est bon | Faces en rayon non saisies (règle MT = quantité ET facings) | Saisir les facings dans la visite |

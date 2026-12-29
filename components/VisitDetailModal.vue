@@ -291,7 +291,7 @@ const LIBELLES_PRIX: Record<Exclude<PrixReleve, null>, string> = {
   contradictoire: 'Contradictoire',
 }
 import type { Visite } from '~/types'
-import { libelleSansSeuil, statutNiveauVisite, tradeTypeForCanal, trouverParTypePdv, type PerfectStoreResultB } from '~/utils/perfectStore'
+import { BASE_POIDS_SCORE, libelleSansSeuil, promotionEnCours, statutNiveauVisite, tradeTypeForCanal, trouverParTypePdv, type PerfectStoreResultB } from '~/utils/perfectStore'
 import { visibilityElementObserved, visibilitySegmentForPdv, FALLBACK_VISIBILITY_ELEMENTS } from '~/utils/visibilityStandards'
 import { photosAffichables } from '~/utils/visitePhotos'
 import { catalogueProduits, categoriesProduitsActives, getCategoryDef, releveSku, type DisponibiliteReleve, type PrixReleve } from '~/utils/products'
@@ -371,7 +371,7 @@ const productDetail = computed(() => {
     items: refs.value!.correspondance
       .filter(c => c.categorie_jsonb === cat)
       .map((c) => {
-        const poidsRow = refs.value!.poids.find(p => p.reference_nom === c.reference_nom && p.canal === canal && p.base_calcul === 'taux_vente')
+        const poidsRow = refs.value!.poids.find(p => p.reference_nom === c.reference_nom && p.canal === canal && p.base_calcul === BASE_POIDS_SCORE)
         const seuilRow = segment && grade ? refs.value!.seuils.find(s => s.reference_nom === c.reference_nom && s.segment === segment && s.grade === grade) : undefined
         const releve = releveSku(produits?.[cat], c.sku_key)
         const qte = releve.quantite
@@ -386,7 +386,7 @@ const productDetail = computed(() => {
     .filter(cat => cat.items.length)
 })
 
-const promotionApplicable = computed(() => (props.visite?.data as any)?.visibilite?.promotion_applicable === true)
+const promotionApplicable = computed(() => promotionEnCours(props.visite?.data))
 
 const visibilitySegment = computed(() => {
   const sousCategorie = props.visite?.pdv?.sous_categorie_pdv || ''
@@ -510,9 +510,15 @@ const niveau = computed(() => {
   return { libelle: court.charAt(0).toUpperCase() + court.slice(1).toLowerCase(), couleur: COULEUR_NON_CONFORME }
 })
 
+// Disponibilité : la note de chaque famille face à sa note minimale (EVAP 60 %,
+// IMP 70 %). L'assortiment est affiché pour information, il ne bloque plus.
 const perfectStoreMetrics = computed(() => [
-  { label: 'Disponibilité en rayon', value: ratio(props.perfectStore?.osaPondere) },
-  { label: 'Assortiment', value: ratio(props.perfectStore?.assortimentTaux) },
+  ...(props.perfectStore?.categories ?? []).filter(c => c.note != null).map(c => ({
+    label: `Disponibilité ${c.code}`,
+    value: c.seuil == null ? `${c.note}%` : `${c.note}% (minimum ${c.seuil}%)`,
+  })),
+  { label: 'Disponibilité, moyenne', value: ratio(props.perfectStore?.osaPondere) },
+  { label: 'Assortiment (information)', value: ratio(props.perfectStore?.assortimentTaux) },
   {
     label: 'Références prioritaires (hero SKU)',
     value: props.perfectStore?.herosPresents == null

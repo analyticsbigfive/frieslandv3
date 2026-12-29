@@ -1,6 +1,10 @@
 <template>
   <div class="mobile-page">
     <div class="space-y-3 p-4">
+      <!-- État des lieux du périmètre, puis la liste des PDV à reprendre. -->
+      <EtatDesLieuxPerfectStore />
+
+      <h2 class="pt-1 text-sm font-bold text-gray-900 dark:text-gray-100">Statuts perdus ou en baisse</h2>
       <p class="text-sm text-gray-600 dark:text-gray-300">
         PDV qui ont perdu leur statut Perfect Store, ou baissé de niveau, sur les 90 derniers jours.
       </p>

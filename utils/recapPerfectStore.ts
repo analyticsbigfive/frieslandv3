@@ -3,7 +3,7 @@
 // Standards (24/12/2026) : ce qu'il faut en plus à chaque niveau, et combien de
 // points de vente y sont. Affiché par components/RecapPerfectStore.vue.
 import { niveauPerfectStore } from './chartPalette'
-import { NIVEAUX_CROISSANTS, type CleNiveau, type CriteresPerfectStore } from './criteresPerfectStore'
+import { NIVEAUX_CROISSANTS, texteSeuilsDisponibilite, type CleNiveau, type CriteresPerfectStore } from './criteresPerfectStore'
 import { gradesSansQuantite, type QuantitesStandards } from './disponibiliteStandards'
 
 /** Ligne de perfect_store_niveaux_par_segment() ; niveau null = non conforme. */
@@ -13,7 +13,6 @@ export interface LigneRecap {
   cle: CleNiveau
   libelle: string
   couleur: string
-  dispoMin: number | null
   /** Éléments exigés ici et pas au niveau du dessous (à Basic : tous). */
   ajoutes: string[]
   /** Éléments exigés au niveau du dessous et plus ici. */
@@ -26,6 +25,8 @@ export interface LigneRecap {
 
 export interface RecapSegment {
   libelle: string
+  /** Note minimale par catégorie, la même à tous les niveaux : « EVAP 60 %, IMP 70 % ». */
+  disponibilite: string
   /** Du plus bas (Basic) au plus haut (Flagship). */
   lignes: LigneRecap[]
   nonConformes: number | null
@@ -44,6 +45,7 @@ export function construireRecap(
     duType && duType.filter(garder).reduce((t, x) => t + Number(x.nb_pdv), 0)
   return {
     libelle: sg.libelle,
+    disponibilite: texteSeuilsDisponibilite(c),
     lignes: NIVEAUX_CROISSANTS.flatMap((cle, i) => {
       const n = c.niveaux.find(x => x.cle === cle)
       if (!n) return []
@@ -51,7 +53,6 @@ export function construireRecap(
         cle,
         libelle: n.libelle,
         couleur: n.couleur,
-        dispoMin: n.dispoMin,
         ajoutes: i ? sg.ecarts[cle].visibilite.ajoutes : sg.exigences[cle].visibilite,
         retires: i ? sg.ecarts[cle].visibilite.retires : [],
         promotion: i ? sg.ecarts[cle].promotion.ajoutes : sg.exigences[cle].promotion,
