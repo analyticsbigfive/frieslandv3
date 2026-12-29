@@ -14,9 +14,9 @@ export function useCriteresPerfectStore() {
   const un = (v: any) => (Array.isArray(v) ? v[0] : v)
 
   async function charger(): Promise<CriteresPerfectStore> {
-    const [niveaux, assortiments, elements, standards, heros] = await Promise.all([
+    const [niveaux, assortiments, elements, standards, heros, seuilsCategorie] = await Promise.all([
       supabase.from('niveau_perfect_store')
-        .select('code, rang, dispo_rayon_min, visibilite_min, promotion_min')
+        .select('code, rang, visibilite_min, promotion_min')
         .order('rang', { ascending: false }),
       supabase.from('standard_assortiment')
         .select('segment, grade, sku_cibles, min_sku_presents, heros_obligatoires'),
@@ -30,12 +30,18 @@ export function useCriteresPerfectStore() {
         .select('nom, categorie_produit(code)')
         .eq('role', 'phare')
         .order('nom'),
+      // Disponibilité : note minimale par catégorie (EVAP 60 %, IMP 70 %).
+      supabase.from('seuil_disponibilite_categorie').select('seuil_min, categorie_produit(code)'),
     ])
-    for (const r of [niveaux, assortiments, elements, standards, heros]) {
+    for (const r of [niveaux, assortiments, elements, standards, heros, seuilsCategorie]) {
       if (r.error) throw r.error
     }
     return construireCriteres({
       niveaux: niveaux.data || [],
+      seuilsCategorie: (seuilsCategorie.data || []).map((s: any) => ({
+        code: un(s.categorie_produit)?.code ?? '',
+        seuil_min: s.seuil_min == null ? null : Number(s.seuil_min),
+      })),
       assortiments: assortiments.data || [],
       elements: elements.data || [],
       standards: standards.data || [],

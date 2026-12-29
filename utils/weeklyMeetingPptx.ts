@@ -10,7 +10,7 @@
 // navigateur (utils/chargerPptx.ts), importée directement dans les tests.
 import type PptxGenJS from 'pptxgenjs'
 import {
-  NIVEAUX_CROISSANTS, listeFrancaise, pctCritere, segmentsAssortiment, texteEcart, texteExigences,
+  NIVEAUX_CROISSANTS, listeFrancaise, pctCritere, segmentsAssortiment, texteEcart, texteExigences, texteSeuilsDisponibilite,
   type CriteresPerfectStore,
 } from './criteresPerfectStore'
 import { ELEMENTS_POSE } from './deploiement'
@@ -310,14 +310,15 @@ function criteresNiveaux(pptx: PptxGenJS, c: CriteresPerfectStore) {
   const gauche = 6.2
   sousTitre(slide, 'Seuils des niveaux', MARGE, 1.45, gauche)
   if (c.niveaux.length) {
+    // La disponibilité est la même à tous les niveaux : note minimale par famille.
     tableau(slide, [
       { titre: 'Niveau', largeur: 1.6 },
-      { titre: 'Disponibilité min.', largeur: 1.6, align: 'right' },
+      { titre: 'Disponibilité, note min.', largeur: 2.2, align: 'right' },
       { titre: 'Visibilité', largeur: 1.2, align: 'right' },
       { titre: 'Promotion*', largeur: 1.2, align: 'right' },
     ], c.niveaux.map(n => [
       { text: n.libelle, bold: true, color: C.encre },
-      { text: pctCritere(n.dispoMin), bold: true },
+      { text: texteSeuilsDisponibilite(c), bold: true },
       pctCritere(n.visibiliteMin),
       pctCritere(n.promotionMin),
     ]), { x: MARGE, y: 1.8, w: gauche }, { taille: 11, hauteurLigne: 0.36 })
@@ -328,7 +329,7 @@ function criteresNiveaux(pptx: PptxGenJS, c: CriteresPerfectStore) {
   }
 
   if (c.assortiments.length) {
-    sousTitre(slide, `Assortiment (${listeFrancaise(segmentsAssortiment(c)).toLowerCase()})`, MARGE, 4.05, gauche)
+    sousTitre(slide, `Assortiment, pour information (${listeFrancaise(segmentsAssortiment(c)).toLowerCase()})`, MARGE, 4.05, gauche)
     tableau(slide, [
       { titre: 'Type', largeur: 1.6 },
       { titre: 'Grade', largeur: 0.8, align: 'center' },
@@ -338,7 +339,7 @@ function criteresNiveaux(pptx: PptxGenJS, c: CriteresPerfectStore) {
       a.segment,
       a.grade,
       { text: String(a.min_sku_presents), bold: true },
-      a.heros_obligatoires ? 'Obligatoires' : 'Non bloquantes',
+      a.heros_obligatoires ? 'Attendues' : 'Non suivies',
     ]), { x: MARGE, y: 4.4, w: gauche }, { taille: 10, hauteurLigne: 0.3 })
   }
 
@@ -347,13 +348,13 @@ function criteresNiveaux(pptx: PptxGenJS, c: CriteresPerfectStore) {
   sousTitre(slide, 'Comment le niveau est décidé', x, 1.45, w)
   const heros = c.heros.length ? `, dont ${listeFrancaise(c.heros.map(h => h.nom))}` : ''
   const regles: [string, string][] = [
-    ['Disponibilité. ', 'Chaque référence doit atteindre la quantité minimale du type de point de vente (en MT : quantité et facings). Une seule unité est une présence, pas une disponibilité.'],
-    ['Assortiment. ', c.assortiments.length
-      ? `Nombre minimum de références présentes${heros}. Même exigence à tous les niveaux : sans elle, aucun niveau.`
-      : 'Aucun standard paramétré : ne s\'applique pas.'],
+    ['Disponibilité. ', `Une référence est disponible si elle atteint la quantité minimale du type de point de vente (en MT : quantité et facings). La note d'une famille additionne le poids de ses références disponibles. Il faut ${texteSeuilsDisponibilite(c)}, à tous les niveaux.`],
     ['Visibilité. ', 'Tous les éléments exigés au niveau visé (voir slide suivante). Les éléments facultatifs ne bloquent pas.'],
     ['Promotion. ', 'Contrôlée seulement si une promotion s\'applique pendant la visite.'],
-    ['Niveau retenu. ', 'Le plus haut dont toutes les conditions sont remplies. En dessous de Basic : non conforme. Un type de point de vente sans seuil de disponibilité ou sans grille de visibilité n\'atteint aucun niveau. Le score global sert au suivi, il ne décide pas du niveau.'],
+    ['Assortiment. ', c.assortiments.length
+      ? `Nombre de références présentes${heros} : compté pour information, il ne bloque plus.`
+      : 'Aucun standard paramétré.'],
+    ['Niveau retenu. ', 'Le plus haut dont toutes les conditions sont remplies : la visibilité donne le niveau. En dessous de Basic : non conforme. Un type de point de vente sans quantité minimale ou sans grille de visibilité n\'atteint aucun niveau. Le score global sert au suivi, il ne décide pas du niveau.'],
   ]
   slide.addText(regles.flatMap(([gras, texte], i) => [
     { text: gras, options: { bold: true, color: C.encre, bullet: { type: 'number' as const }, indentLevel: 0 } },

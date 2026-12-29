@@ -510,9 +510,15 @@ const niveau = computed(() => {
   return { libelle: court.charAt(0).toUpperCase() + court.slice(1).toLowerCase(), couleur: COULEUR_NON_CONFORME }
 })
 
+// Disponibilité : la note de chaque famille face à sa note minimale (EVAP 60 %,
+// IMP 70 %). L'assortiment est affiché pour information, il ne bloque plus.
 const perfectStoreMetrics = computed(() => [
-  { label: 'Disponibilité en rayon', value: ratio(props.perfectStore?.osaPondere) },
-  { label: 'Assortiment', value: ratio(props.perfectStore?.assortimentTaux) },
+  ...(props.perfectStore?.categories ?? []).filter(c => c.note != null).map(c => ({
+    label: `Disponibilité ${c.code}`,
+    value: c.seuil == null ? `${c.note}%` : `${c.note}% (minimum ${c.seuil}%)`,
+  })),
+  { label: 'Disponibilité, moyenne', value: ratio(props.perfectStore?.osaPondere) },
+  { label: 'Assortiment (information)', value: ratio(props.perfectStore?.assortimentTaux) },
   {
     label: 'Références prioritaires (hero SKU)',
     value: props.perfectStore?.herosPresents == null

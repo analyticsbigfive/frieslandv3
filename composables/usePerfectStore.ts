@@ -213,10 +213,19 @@ export interface PerfectStoreManqueItem {
   distributor_name: string | null
   niveau_actuel: string | null
   niveau_cible: string
+  /** Vrai si une famille est sous sa note minimale (EVAP 60 %, IMP 70 %), ou si rien n'est évaluable. */
   dispo_manque: boolean
+  /** Moyenne des familles : information. */
   dispo_rayon: number | null
-  dispo_rayon_min: number | null
+  /** Toujours faux depuis le 29/12/2026 : l'assortiment ne bloque plus. */
   assortiment_manque: boolean
+  /** Note et note minimale de chaque famille (absentes tant que la migration du 29/12 n'est pas appliquée). */
+  dispo_rayon_evap?: number | null
+  dispo_rayon_imp?: number | null
+  dispo_rayon_scm?: number | null
+  seuil_evap?: number | null
+  seuil_imp?: number | null
+  seuil_scm?: number | null
   visibilite_manques: string[]
   promotion_manques: string[]
 }
@@ -274,17 +283,20 @@ export function usePerfectStore() {
   async function fetchRefs(force = false) {
     if (loaded.value && !force && refs.value) return refs.value
     try {
-      const [corr, poids, seuils, assortiment, sg, niv, elements, standards, segmentMap, seuilsMt] = await Promise.all([
+      const [corr, poids, seuils, assortiment, sg, niv, elements, standards, segmentMap, seuilsMt, seuilsCat] = await Promise.all([
         supabase.from('correspondance_reference').select('categorie_jsonb, sku_key, reference_produit(nom, role)'),
         supabase.from('poids_reference').select('canal, base_calcul, poids, reference_produit(nom)'),
         supabase.from('seuil_disponibilite').select('segment, grade, quantite_min, reference_produit(nom)'),
         supabase.from('standard_assortiment').select('segment, grade, sku_cibles, min_sku_presents, heros_obligatoires'),
         supabase.from('segment_grade_type_pdv').select('segment, grade, type_pdv(nom, categorie_pdv(canal))'),
-        supabase.from('niveau_perfect_store').select('code, rang, dispo_rayon_min, visibilite_min, promotion_min').order('rang', { ascending: false }),
+        supabase.from('niveau_perfect_store').select('code, rang, visibilite_min, promotion_min').order('rang', { ascending: false }),
         supabase.from('element_visibilite').select('id, segment, code, nom, pilier, emplacement, optionnel'),
         supabase.from('standard_visibilite').select('segment, niveau_perfect_store, requis, element_visibilite(code)'),
         supabase.from('segment_visibilite_type_pdv').select('segment, type_pdv(nom)'),
         supabase.from('seuil_disponibilite_mt').select('segment_mt, quantite_min, facings, reference_produit(nom)'),
+        // Seuils par catégorie (EVAP 60 %, IMP 70 %). Sans cette table (migration
+        // du 29/12 pas encore appliquée), l'aperçu ne peut pas juger la disponibilité.
+        supabase.from('seuil_disponibilite_categorie').select('seuil_min, categorie_produit(code)'),
       ])
       const firstError = [corr, poids, seuils, assortiment, sg, niv, elements, standards, segmentMap].find(result => result.error)?.error
       if (firstError) throw firstError
@@ -332,13 +344,17 @@ export function usePerfectStore() {
         niveaux: (niv.data || []).map((n: any) => ({
           code: n.code,
           rang: n.rang,
-          dispo_rayon_min: n.dispo_rayon_min,
           visibilite_min: n.visibilite_min,
           promotion_min: n.promotion_min,
         })),
+        seuilsCategorie: (seuilsCat.data || []).map((r: any) => ({
+          code: one(r.categorie_produit)?.code ?? '',
+          seuil_min: r.seuil_min == null ? null : Number(r.seuil_min),
+        })).filter((r: any) => r.code),
         tierConfig: (niv.data || []).map((n: any) => ({
           ps_tier: n.code,
-          osa_min: n.dispo_rayon_min == null ? 0 : Number(n.dispo_rayon_min) / 100,
+          // Plus de seuil de disponibilité par niveau : voir seuilsCategorie.
+          osa_min: 0,
           assort_min: 1,
           visi_min: n.visibilite_min == null ? 0 : Number(n.visibilite_min) / 100,
           promo_min: n.promotion_min == null ? null : Number(n.promotion_min) / 100,

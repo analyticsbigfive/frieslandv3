@@ -50,22 +50,35 @@
         </ol>
         <ul class="mt-4 space-y-1 text-sm text-slate-700 dark:text-slate-200">
           <li>En dessous de Basic, le point de vente est <strong class="font-semibold">non conforme</strong>.</li>
-          <li>Une visite sans relevé (ni produits ni visibilité) n'est pas évaluée. Un type de point de vente sans seuil de disponibilité (segment et grade non rattachés) ou sans grille de visibilité n'atteint aucun niveau.</li>
+          <li>Une visite sans relevé (ni produits ni visibilité) n'est pas évaluée. Un type de point de vente sans quantité minimale (segment et grade non rattachés) ou sans grille de visibilité n'atteint aucun niveau.</li>
           <li>Le score global (moyenne de la disponibilité, de la visibilité et, si elle s'applique, de la promotion) sert au suivi : il ne décide pas du niveau.</li>
         </ul>
       </section>
 
       <section class="admin-surface overflow-hidden" aria-labelledby="niveaux-heading">
         <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
-          <h2 id="niveaux-heading" class="text-lg font-semibold text-slate-900 dark:text-white">Seuils des niveaux</h2>
-          <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Le seuil de disponibilité monte avec le niveau<template v-if="exigees"> ; la visibilité et la promotion sont exigées en entier</template>.</p>
+          <h2 id="niveaux-heading" class="text-lg font-semibold text-slate-900 dark:text-white">Seuils</h2>
+          <p class="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">
+            La disponibilité est la même à tous les niveaux : chaque famille doit atteindre sa note minimale.
+            C'est la visibilité qui donne le niveau<template v-if="exigees"> ; la visibilité et la promotion sont exigées en entier</template>.
+          </p>
         </div>
+        <dl class="flex flex-wrap gap-x-10 gap-y-3 border-b border-slate-200 px-5 py-4 dark:border-slate-700" aria-label="Note minimale de disponibilité par famille">
+          <div v-for="s in criteres.seuilsCategorie" :key="s.code">
+            <dt class="text-xs font-semibold text-slate-600 dark:text-slate-300">Disponibilité {{ s.code }}, note minimale</dt>
+            <dd class="mt-0.5 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">
+              {{ s.seuil_min == null ? 'Aucune : ne bloque pas' : pctCritere(s.seuil_min) }}
+            </dd>
+          </div>
+          <p v-if="!criteres.seuilsCategorie.some(s => s.seuil_min != null)" class="w-full text-sm text-amber-800 dark:text-amber-200">
+            Aucune note minimale n'est définie : aucun point de vente ne peut être Perfect Store.
+          </p>
+        </dl>
         <div class="overflow-x-auto">
           <table class="admin-table">
             <thead>
               <tr>
                 <th scope="col">Niveau</th>
-                <th scope="col" class="!text-right">Disponibilité minimale</th>
                 <th scope="col" class="!text-right">Visibilité exigée</th>
                 <th scope="col" class="!text-right">Promotion exigée, si elle s'applique</th>
               </tr>
@@ -78,12 +91,11 @@
                     {{ n.libelle }}
                   </span>
                 </th>
-                <td class="text-right font-semibold tabular-nums">{{ pctCritere(n.dispoMin) }}</td>
                 <td class="text-right tabular-nums">{{ pctCritere(n.visibiliteMin) }}</td>
                 <td class="text-right tabular-nums">{{ pctCritere(n.promotionMin) }}</td>
               </tr>
               <tr v-if="!criteres.niveaux.length">
-                <td colspan="4" class="py-8 text-center text-slate-600 dark:text-slate-300">Aucun niveau défini dans les standards.</td>
+                <td colspan="3" class="py-8 text-center text-slate-600 dark:text-slate-300">Aucun niveau défini dans les standards.</td>
               </tr>
             </tbody>
           </table>
@@ -92,9 +104,9 @@
 
       <section v-if="criteres.assortiments.length" class="admin-surface overflow-hidden" aria-labelledby="assortiment-heading">
         <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
-          <h2 id="assortiment-heading" class="text-lg font-semibold text-slate-900 dark:text-white">Assortiment</h2>
+          <h2 id="assortiment-heading" class="text-lg font-semibold text-slate-900 dark:text-white">Assortiment (information)</h2>
           <p class="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">
-            Contrôlé pour {{ listeFrancaise(segmentsAssortiment(criteres)) }} seulement, et le même à tous les niveaux : s'il n'est pas atteint, le point de vente n'est même pas Basic.
+            Compté pour {{ listeFrancaise(segmentsAssortiment(criteres)) }}. Depuis le 29/12/2026, il ne bloque plus aucun niveau : il indique seulement combien de références le point de vente devrait avoir.
             <template v-if="criteres.heros.length">Références phares : {{ listeFrancaise(criteres.heros.map(h => h.nom)) }}.</template>
           </p>
         </div>
@@ -116,9 +128,7 @@
                 <td class="text-right font-semibold tabular-nums">{{ a.min_sku_presents }}</td>
                 <td class="text-right tabular-nums">{{ a.sku_cibles ?? '—' }}</td>
                 <td class="text-center">
-                  <UBadge :color="a.heros_obligatoires ? 'green' : 'gray'" variant="soft" size="xs">
-                    {{ a.heros_obligatoires ? 'Obligatoires' : 'Non bloquantes' }}
-                  </UBadge>
+                  {{ a.heros_obligatoires ? 'Attendues' : 'Non suivies' }}
                 </td>
               </tr>
             </tbody>

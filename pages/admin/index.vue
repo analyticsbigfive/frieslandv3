@@ -636,7 +636,7 @@
       <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-700">
         <div>
           <h2 id="seuils-heading" class="text-lg font-semibold text-slate-900 dark:text-white">Seuils par niveau</h2>
-          <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Le minimum à atteindre sur chaque pilier pour obtenir le niveau.</p>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">La disponibilité est la même à tous les niveaux (note minimale par famille). La visibilité donne le niveau.</p>
         </div>
         <UButton
           v-if="peutOuvrir('/admin/perfect-store/standards')"
@@ -653,8 +653,7 @@
           <thead>
             <tr>
               <th>Niveau</th>
-              <th class="text-right">Disponibilité</th>
-              <th class="text-right">Assortiment</th>
+              <th class="text-right">Disponibilité, note minimale</th>
               <th class="text-right">Visibilité</th>
               <th class="text-right">Promotion</th>
             </tr>
@@ -667,16 +666,16 @@
                   {{ niveauLibelle(t.ps_tier) }}
                 </span>
               </td>
-              <td class="text-right tabular-nums">{{ fmtRatio(t.osa_min) }}</td>
-              <td class="text-right tabular-nums">{{ fmtRatio(t.assort_min) }}</td>
+              <!-- La même à tous les niveaux : c'est la visibilité qui donne le niveau. -->
+              <td class="text-right tabular-nums">{{ seuilsDisponibilite }}</td>
               <td class="text-right tabular-nums">{{ fmtRatio(t.visi_min) }}</td>
               <td class="text-right tabular-nums">{{ t.promo_min == null ? 'Non évaluée' : fmtRatio(t.promo_min) }}</td>
             </tr>
             <tr v-if="!refsChargees && !tiers.length">
-              <td colspan="5"><ChargementContenu variante="compact" libelle="Chargement des seuils…" /></td>
+              <td colspan="4"><ChargementContenu variante="compact" libelle="Chargement des seuils…" /></td>
             </tr>
             <tr v-else-if="refsEnErreur">
-              <td colspan="5">
+              <td colspan="4">
                 <AdminErreurBloc
                   compact
                   titre="Les seuils par niveau n’ont pas pu être chargés."
@@ -686,7 +685,7 @@
               </td>
             </tr>
             <tr v-else-if="!tiers.length">
-              <td colspan="5" class="text-center text-slate-600 dark:text-slate-300">
+              <td colspan="4" class="text-center text-slate-600 dark:text-slate-300">
                 Les seuils par niveau ne sont pas encore définis. Ils se règlent dans les standards Perfect Store.
               </td>
             </tr>
@@ -716,7 +715,7 @@ import type {
 } from '~/composables/usePerfectStore'
 import type { PeriodeValue } from '~/components/PeriodFilter.vue'
 import type { Visite } from '~/types'
-import { libelleSansSeuil, type PerfectStoreResultB } from '~/utils/perfectStore'
+import { categoriesDeLigne, libelleSansSeuil, texteSeuilsCategorie, textesSousSeuil, type PerfectStoreResultB } from '~/utils/perfectStore'
 import { plageDePeriode, libellePlage } from '~/utils/periode'
 import { isTimeoutError, messageUtilisateur } from '~/utils/supabaseErrors'
 import { compte, pluriel } from '~/utils/pluriel'
@@ -1051,6 +1050,7 @@ const periodeLabel = computed(() => libellePlage({ debut: periode.value.debut, f
 
 // Seuils de tier (live depuis les référentiels), triés du + exigeant au - exigeant
 const tiers = computed(() => [...(refs.value?.tierConfig || [])].sort((a, b) => b.rang - a.rang))
+const seuilsDisponibilite = computed(() => texteSeuilsCategorie(refs.value?.seuilsCategorie) || 'Non défini')
 const tierStoreLists = computed(() => tiers.value.map(tier => ({
   code: tier.ps_tier,
   ...(tierStoreState[tier.ps_tier] || { items: [], total: 0, page: 1, loading: true }),
@@ -1145,8 +1145,10 @@ function libelleCategorie(code: string): string {
 // Liste à plat des critères manquants pour le niveau cible (badges).
 function manqueBadges(m: PerfectStoreManqueItem): string[] {
   const out: string[] = []
-  if (m.dispo_manque) out.push(`Disponibilité ${Math.round(Number(m.dispo_rayon ?? 0))} % (minimum ${m.dispo_rayon_min ?? 0} %)`)
-  if (m.assortiment_manque) out.push('Assortiment incomplet')
+  // Une étiquette par famille sous sa note minimale (EVAP 60 %, IMP 70 %).
+  const sous = textesSousSeuil(categoriesDeLigne(m))
+  if (sous.length) out.push(...sous.map(t => `Disponibilité ${t}`))
+  else if (m.dispo_manque) out.push('Disponibilité non évaluable')
   out.push(...m.visibilite_manques, ...m.promotion_manques)
   return out
 }

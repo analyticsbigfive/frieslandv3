@@ -28,12 +28,14 @@
       />
 
       <template v-if="recap">
-        <ol class="mt-4 space-y-3">
+        <p class="mt-4 text-sm text-slate-700 dark:text-slate-200">
+          Disponibilité, à tous les niveaux :
+          <span class="font-semibold tabular-nums text-slate-900 dark:text-white">{{ recap.disponibilite }}</span>
+        </p>
+        <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">La visibilité donne le niveau :</p>
+        <ol class="mt-3 space-y-3">
           <li v-for="l in recap.lignes" :key="l.cle" class="border-l-4 pl-3" :style="{ borderColor: l.couleur }">
-            <p class="flex items-baseline justify-between gap-2">
-              <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ l.libelle }}</span>
-              <span class="text-xs text-slate-600 dark:text-slate-300"><span class="font-semibold tabular-nums">{{ pctCritere(l.dispoMin) }}</span> de disponibilité</span>
-            </p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{{ l.libelle }}</p>
             <p class="mt-0.5 text-sm text-slate-700 dark:text-slate-200">
               <template v-if="l.ajoutes.length">{{ l.cle === 'BASIC' ? '' : '+ ' }}{{ l.ajoutes.join(', ') }}</template>
               <template v-else>{{ l.cle === 'BASIC' ? 'Aucun élément exigé' : 'Aucun élément en plus' }}</template>
@@ -83,7 +85,7 @@
 <script setup lang="ts">
 // Colonne de droite des pages Critères et Standards (24/12/2026).
 // Calculs : utils/recapPerfectStore.ts.
-import { pctCritere, type CriteresPerfectStore } from '~/utils/criteresPerfectStore'
+import type { CriteresPerfectStore } from '~/utils/criteresPerfectStore'
 import type { QuantitesStandards } from '~/utils/disponibiliteStandards'
 import { construireRecap, type CompteNiveau } from '~/utils/recapPerfectStore'
 

@@ -5,12 +5,13 @@
 //
 // Les règles décrites ici sont celles de la fonction SQL
 // calculer_perfect_store_complet (source de vérité) :
-//  - disponibilité : moyenne EVAP / IMP / SCM, chaque famille pondérée par
-//    référence ; une référence compte si sa quantité atteint le seuil du type
-//    de PDV (en MT : quantité ET facings) ;
-//  - assortiment : là où un standard existe (boutiques, minimarkets), nombre
-//    minimum de références présentes ET références phares présentes, sinon
-//    aucun niveau ;
+//  - disponibilité (réunion du 29/12/2026) : chaque famille a une note, somme
+//    des poids des références disponibles ; une référence est disponible si sa
+//    quantité atteint le seuil du type de PDV (en MT : quantité ET facings).
+//    Il faut EVAP >= 60 % et IMP >= 70 % (table seuil_disponibilite_categorie),
+//    à tous les niveaux. La SCM n'a pas de seuil ;
+//  - assortiment (nombre minimum de références présentes, références phares) :
+//    calculé pour information, il ne bloque plus ;
 //  - visibilité : 100 % des éléments exigés, les éléments facultatifs ne
 //    bloquent pas ;
 //  - promotion : contrôlée seulement si une promotion s'applique ;
@@ -19,6 +20,7 @@
 // Utilisé par la page admin/perfect-store/criteres et par le Weekly Meeting
 // (utils/weeklyMeetingPptx.ts). TypeScript pur : tests/criteresPerfectStore.spec.ts.
 import { NIVEAUX_PS, niveauPerfectStore } from './chartPalette'
+import { jugerCategories, texteSeuilsCategorie, type SeuilCategorie } from './perfectStore'
 
 export type CleNiveau = typeof NIVEAUX_PS[number]['cle']
 
@@ -41,7 +43,8 @@ export const SEGMENTS_VISIBILITE = [
 export interface LigneNiveau {
   code: string
   rang: number
-  dispo_rayon_min: number | null
+  /** Ancien seuil de disponibilité par niveau : plus lu depuis le 29/12/2026. */
+  dispo_rayon_min?: number | null
   visibilite_min: number | null
   promotion_min: number | null
 }
@@ -77,6 +80,8 @@ export interface ReferencePhare {
 
 export interface EntreeCriteres {
   niveaux: LigneNiveau[]
+  /** Table seuil_disponibilite_categorie : note minimale par catégorie. */
+  seuilsCategorie: SeuilCategorie[]
   assortiments: LigneAssortiment[]
   elements: LigneElement[]
   standards: LigneStandard[]
@@ -90,7 +95,6 @@ export interface NiveauCritere {
   libelle: string
   couleur: string
   rang: number
-  dispoMin: number | null
   visibiliteMin: number | null
   promotionMin: number | null
 }
@@ -136,10 +140,20 @@ export interface SegmentCritere {
 export interface CriteresPerfectStore {
   /** Du plus haut (Flagship) au plus bas (Basic), comme les autres écrans. */
   niveaux: NiveauCritere[]
+  /**
+   * Disponibilité, la même à tous les niveaux : note minimale par catégorie
+   * (EVAP 60 %, IMP 70 % ; SCM sans seuil). Ordre : EVAP, IMP, SCM.
+   */
+  seuilsCategorie: SeuilCategorie[]
+  /** Minimum de références présentes : information, ne bloque plus un niveau. */
   assortiments: LigneAssortiment[]
   heros: ReferencePhare[]
   segments: SegmentCritere[]
 }
+
+/** « EVAP 60 %, IMP 70 % », ou « Non défini » sans seuil. */
+export const texteSeuilsDisponibilite = (c: Pick<CriteresPerfectStore, 'seuilsCategorie'>): string =>
+  texteSeuilsCategorie(c.seuilsCategorie) || 'Non défini'
 
 const ACRONYMES = new Set(['BR', 'FC', 'TG', 'PLV', 'MT', 'GT'])
 
@@ -177,7 +191,6 @@ export function construireCriteres(e: EntreeCriteres): CriteresPerfectStore {
       libelle: n.court,
       couleur: n.couleur,
       rang: Number(ligne.rang) || 0,
-      dispoMin: nombre(ligne.dispo_rayon_min),
       visibiliteMin: nombre(ligne.visibilite_min),
       promotionMin: nombre(ligne.promotion_min),
     })
@@ -252,7 +265,9 @@ export function construireCriteres(e: EntreeCriteres): CriteresPerfectStore {
   const assortiments = [...e.assortiments].sort((a, b) =>
     a.segment.localeCompare(b.segment, 'fr') || a.grade.localeCompare(b.grade, 'fr'))
 
-  return { niveaux, assortiments, heros: e.heros, segments }
+  const seuilsCategorie: SeuilCategorie[] = jugerCategories({}, e.seuilsCategorie).map(c => ({ code: c.code, seuil_min: c.seuil }))
+
+  return { niveaux, seuilsCategorie, assortiments, heros: e.heros, segments }
 }
 
 /** « 85 % », ou « Non défini ». */

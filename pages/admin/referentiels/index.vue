@@ -1421,29 +1421,29 @@ const defs: Def[] = [
     del: r => table('alias_import').delete().eq('id', r.id),
   },
   // ===== PERFECT STORE =====
+  // La disponibilité ne se règle plus par niveau : note minimale par famille
+  // (EVAP, IMP) dans Paramètres › Standards Perfect Store (29/12/2026).
   {
     id: 'niveau_perfect_store', ailleurs: "Paramètres › Standards Perfect Store", section: 'ps', label: 'Niveaux Perfect Store', table: 'niveau_perfect_store',
-    select: 'code, rang, dispo_rayon_min, visibilite_min, promotion_min', order: q => q.order('rang', { ascending: false }),
+    select: 'code, rang, visibilite_min, promotion_min', order: q => q.order('rang', { ascending: false }),
     columns: [
       { label: 'Niveau', cell: r => NIVEAUX.find(o => o.value === String(r.code || '').toLowerCase())?.label || r.code },
       { label: 'Rang', cell: r => r.rang, align: 'c', kind: 'num' },
-      { label: 'Disponibilité minimale (%)', cell: r => r.dispo_rayon_min ?? '—', align: 'c', kind: 'num' },
       { label: 'Visibilité minimale (%)', cell: r => r.visibilite_min ?? '—', align: 'c', kind: 'num' },
       { label: 'Promotion minimale (%)', cell: r => r.promotion_min ?? '—', align: 'c', kind: 'num' },
     ],
     fields: [
       { key: 'code', label: 'Code du niveau', type: 'text', required: true, lockEdit: true },
       { key: 'rang', label: 'Rang (4 = Flagship, le plus haut)', type: 'num', required: true, min: 1 },
-      { key: 'dispo_rayon_min', label: 'Disponibilité minimale (%)', type: 'num', min: 0, max: 100 },
       { key: 'visibilite_min', label: 'Visibilité minimale (%)', type: 'num', min: 0, max: 100 },
       { key: 'promotion_min', label: 'Promotion minimale (%)', type: 'num', min: 0, max: 100 },
     ],
-    blank: () => ({ code: '', rang: 1, dispo_rayon_min: null, visibilite_min: 100, promotion_min: 100 }),
+    blank: () => ({ code: '', rang: 1, visibilite_min: 100, promotion_min: 100 }),
     fill: r => ({ ...r }),
     rowKey: r => r.code, search: r => r.code.toLowerCase(),
     valid: f => !!f.code && typeof f.rang === 'number',
     save: (f, e) => {
-      const rec = { rang: f.rang, dispo_rayon_min: f.dispo_rayon_min ?? null, visibilite_min: f.visibilite_min ?? null, promotion_min: f.promotion_min ?? null }
+      const rec = { rang: f.rang, visibilite_min: f.visibilite_min ?? null, promotion_min: f.promotion_min ?? null }
       return e
         ? supabase.from('niveau_perfect_store').update(rec).eq('code', f.code)
         : supabase.from('niveau_perfect_store').insert({ code: f.code, ...rec })
@@ -1527,7 +1527,7 @@ const defs: Def[] = [
     del: r => supabase.from('seuil_disponibilite_mt').delete().eq('reference_produit_id', r.reference_produit_id).eq('segment_mt', r.segment_mt),
   },
   {
-    id: 'standard_assortiment', ailleurs: "Paramètres › Standards Perfect Store", section: 'ps', label: 'Assortiment', table: 'standard_assortiment',
+    id: 'standard_assortiment', ailleurs: "Paramètres › Standards Perfect Store", section: 'ps', label: 'Assortiment (information)', table: 'standard_assortiment',
     select: 'segment, grade, sku_cibles, min_sku_presents, heros_obligatoires',
     columns: [
       { label: 'Segment', cell: r => r.segment, kind: 'badge' },

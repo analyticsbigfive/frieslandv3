@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <AdminPageHeader description="Les règles qui classent chaque point de vente : seuils des niveaux, assortiment, poids des références, visibilité exigée et rattachement des types de PDV.">
+    <AdminPageHeader description="Les règles qui classent chaque point de vente : disponibilité par famille, seuils des niveaux, assortiment, poids des références, visibilité exigée et rattachement des types de PDV.">
       <template #actions>
         <AidePerfectStore :criteres="criteres" />
         <UButton
@@ -39,17 +39,52 @@
 
     <div v-else class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
       <div class="order-last min-w-0 space-y-6 xl:order-first">
+      <section id="disponibilite" class="admin-surface scroll-mt-24 overflow-hidden" aria-labelledby="titre-disponibilite">
+        <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
+          <h2 id="titre-disponibilite" class="text-base font-semibold text-slate-900 dark:text-white">Disponibilité : note minimale par famille</h2>
+          <p class="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">
+            La note d’une famille est la somme des poids de ses références disponibles. Pour être Perfect Store, un magasin doit atteindre la note minimale de chaque famille, à tous les niveaux.
+            Une case vide : la famille ne bloque pas.
+          </p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th scope="col">Famille</th>
+                <th scope="col" class="!text-right">Note minimale (%)</th>
+                <th v-if="canEdit" scope="col"><span class="sr-only">Enregistrer</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in seuilsCategorie" :key="row.categorie_produit_id">
+                <td class="font-semibold text-slate-900 dark:text-white">{{ row.code }}</td>
+                <td class="text-right tabular-nums">
+                  <UInput v-if="canEdit" v-model="row.seuil_min" type="number" min="0" max="100" size="sm" class="ml-auto w-24" placeholder="Aucune" :aria-label="`Note minimale de disponibilité, famille ${row.code} (%). Vide : ne bloque pas`" />
+                  <span v-else>{{ row.seuil_min == null || row.seuil_min === '' ? 'Aucune : ne bloque pas' : pct(row.seuil_min) }}</span>
+                </td>
+                <td v-if="canEdit" class="text-right">
+                  <UButton size="xs" variant="outline" :loading="savingKey === `seuil-cat:${row.code}`" :aria-label="`Enregistrer la note minimale ${row.code}`" @click="saveSeuilCategorie(row)">Enregistrer</UButton>
+                </td>
+              </tr>
+              <tr v-if="!seuilsCategorie.length">
+                <td :colspan="canEdit ? 3 : 2" class="py-8 text-center text-slate-600 dark:text-slate-300">Aucune note minimale définie : aucun magasin ne peut être Perfect Store.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <section id="niveaux" class="admin-surface scroll-mt-24 overflow-hidden" aria-labelledby="titre-niveaux">
         <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
           <h2 id="titre-niveaux" class="text-base font-semibold text-slate-900 dark:text-white">Seuils des niveaux</h2>
-          <p class="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">Les seuils de disponibilité, de visibilité et de promotion pour qu’un magasin soit classé Flagship, VIP, Core ou Basic. La visibilité parfaite est exigée à 100 % ; la promotion n’est contrôlée que lorsqu’elle s’applique.</p>
+          <p class="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">Les seuils de visibilité et de promotion pour qu’un magasin soit classé Flagship, VIP, Core ou Basic. La visibilité parfaite est exigée à 100 % ; la promotion n’est contrôlée que lorsqu’elle s’applique. La disponibilité se règle au-dessus : elle est la même à tous les niveaux.</p>
         </div>
         <div class="overflow-x-auto">
           <table class="admin-table">
             <thead>
               <tr>
                 <th scope="col">Niveau</th>
-                <th scope="col" class="!text-right">Disponibilité minimale</th>
                 <th scope="col" class="!text-right">Visibilité minimale</th>
                 <th scope="col" class="!text-right">Promotion minimale</th>
                 <th v-if="canEdit" scope="col"><span class="sr-only">Enregistrer</span></th>
@@ -58,10 +93,6 @@
             <tbody>
               <tr v-for="niveau in niveaux" :key="niveau.code">
                 <td class="font-semibold text-slate-900 dark:text-white">{{ libelleNiveau(niveau.code) }}</td>
-                <td class="text-right tabular-nums">
-                  <UInput v-if="canEdit" v-model.number="niveau.dispo_rayon_min" type="number" min="0" max="100" size="sm" class="ml-auto w-24" :aria-label="`Disponibilité minimale, niveau ${libelleNiveau(niveau.code)} (%)`" />
-                  <span v-else>{{ pct(niveau.dispo_rayon_min) }}</span>
-                </td>
                 <td class="text-right tabular-nums">
                   <UInput v-if="canEdit" v-model.number="niveau.visibilite_min" type="number" min="0" max="100" size="sm" class="ml-auto w-24" :aria-label="`Visibilité minimale, niveau ${libelleNiveau(niveau.code)} (%)`" />
                   <span v-else>{{ pct(niveau.visibilite_min) }}</span>
@@ -75,7 +106,7 @@
                 </td>
               </tr>
               <tr v-if="!niveaux.length">
-                <td :colspan="canEdit ? 5 : 4" class="py-8 text-center text-slate-600 dark:text-slate-300">Aucun niveau défini. Ajoutez les niveaux Perfect Store avant de fixer leurs seuils.</td>
+                <td :colspan="canEdit ? 4 : 3" class="py-8 text-center text-slate-600 dark:text-slate-300">Aucun niveau défini. Ajoutez les niveaux Perfect Store avant de fixer leurs seuils.</td>
               </tr>
             </tbody>
           </table>
@@ -84,8 +115,8 @@
 
       <section id="assortiment" class="admin-surface scroll-mt-24 overflow-hidden" aria-labelledby="titre-assortiment">
         <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-700">
-          <h2 id="titre-assortiment" class="text-base font-semibold text-slate-900 dark:text-white">Assortiment</h2>
-          <p class="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">Le nombre minimum de références présentes et le contrôle des références prioritaires (hero SKU), selon le type et le grade du point de vente.</p>
+          <h2 id="titre-assortiment" class="text-base font-semibold text-slate-900 dark:text-white">Assortiment (information)</h2>
+          <p class="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">Le nombre minimum de références présentes et les références prioritaires (hero SKU), selon le type et le grade du point de vente. Depuis le 29/12/2026, ces valeurs sont affichées pour information : elles ne bloquent plus un Perfect Store.</p>
         </div>
         <div class="overflow-x-auto">
           <table class="admin-table">
@@ -95,7 +126,7 @@
                 <th scope="col" class="!text-center">Grade</th>
                 <th scope="col" class="!text-right">Références cibles (SKU)</th>
                 <th scope="col" class="!text-right">Références présentes, minimum</th>
-                <th scope="col" class="!text-center">Références prioritaires (hero SKU) obligatoires</th>
+                <th scope="col" class="!text-center">Références prioritaires (hero SKU) attendues</th>
                 <th v-if="canEdit" scope="col"><span class="sr-only">Enregistrer</span></th>
               </tr>
             </thead>
@@ -119,7 +150,7 @@
                     :aria-label="`Références prioritaires obligatoires, ${row.segment} ${row.grade}`"
                   />
                   <UBadge v-else :color="row.heros_obligatoires ? 'green' : 'gray'" variant="soft" size="xs">
-                    {{ row.heros_obligatoires ? 'Obligatoires' : 'Non bloquantes' }}
+                    {{ row.heros_obligatoires ? 'Attendues' : 'Non suivies' }}
                   </UBadge>
                 </td>
                 <td v-if="canEdit" class="text-right">
@@ -408,6 +439,8 @@ const loading = ref(true)
 const recalculating = ref(false)
 const savingKey = ref<string | null>(null)
 const niveaux = ref<any[]>([])
+// Note minimale de disponibilité par famille (table seuil_disponibilite_categorie).
+const seuilsCategorie = ref<any[]>([])
 const assortiments = ref<any[]>([])
 const tauxCibles = ref<any[]>([])
 const matrixElements = ref<any[]>([])
@@ -418,8 +451,9 @@ const canEdit = computed(() => authStore.isAdmin || authStore.isSuperviseur)
 
 // Sections empilées (plus d'onglets dans l'onglet Paramètres) ; sommaire sur grand écran.
 const sommaire = [
+  { id: 'disponibilite', label: 'Disponibilité par famille' },
   { id: 'niveaux', label: 'Seuils des niveaux' },
-  { id: 'assortiment', label: 'Assortiment' },
+  { id: 'assortiment', label: 'Assortiment (information)' },
   { id: 'poids', label: 'Poids des références' },
   { id: 'visibilite', label: 'Visibilité exigée' },
   { id: 'types-pdv', label: 'Types de PDV' },
@@ -524,16 +558,41 @@ function validPercent(value: unknown) {
   return Number.isFinite(number) && number >= 0 && number <= 100
 }
 
+async function saveSeuilCategorie(row: any) {
+  if (!canEdit.value) return
+  // Case vide : la famille ne bloque pas (seuil_min = null).
+  const vide = row.seuil_min == null || row.seuil_min === ''
+  if (!vide && !validPercent(row.seuil_min)) {
+    toast.add({ title: 'Valeur invalide', description: 'La note minimale doit être comprise entre 0 et 100, ou vide.', color: 'red' })
+    return
+  }
+  savingKey.value = `seuil-cat:${row.code}`
+  try {
+    const { error } = await supabase.from('seuil_disponibilite_categorie')
+      .update({ seuil_min: vide ? null : Number(row.seuil_min), modifie_le: new Date().toISOString() })
+      .eq('categorie_produit_id', row.categorie_produit_id)
+    if (error) throw error
+    toast.add({ title: 'Note minimale enregistrée', description: vide ? `${row.code} : ne bloque pas` : `${row.code} : ${Number(row.seuil_min)} %`, color: 'green' })
+    recalculEnAttente.value = true
+    void chargerCriteres()
+  }
+  catch (error: any) {
+    toast.add({ title: 'Modification refusée', description: messageUtilisateur(error), color: 'red' })
+  }
+  finally {
+    savingKey.value = null
+  }
+}
+
 async function saveNiveau(row: any) {
   if (!canEdit.value) return
-  if (![row.dispo_rayon_min, row.visibilite_min, row.promotion_min].every(validPercent)) {
+  if (![row.visibilite_min, row.promotion_min].every(validPercent)) {
     toast.add({ title: 'Valeur invalide', description: 'Les seuils doivent être compris entre 0 et 100.', color: 'red' })
     return
   }
   savingKey.value = `niveau:${row.code}`
   try {
     const { error } = await supabase.from('niveau_perfect_store').update({
-      dispo_rayon_min: Number(row.dispo_rayon_min),
       visibilite_min: Number(row.visibilite_min),
       promotion_min: Number(row.promotion_min),
     }).eq('code', row.code)
@@ -567,7 +626,7 @@ async function saveAssortiment(row: any) {
     }).eq('segment', row.segment).eq('grade', row.grade)
     if (error) throw error
     toast.add({ title: 'Assortiment enregistré', description: `${row.segment} ${row.grade}`, color: 'green' })
-    recalculEnAttente.value = true
+    // Pas de recalcul à demander : l'assortiment ne change plus aucun niveau.
     void chargerCriteres()
   }
   catch (error: any) {
@@ -774,9 +833,10 @@ async function loadData() {
       visibilityMappingResult,
       availabilityMappingResult,
       tauxRevuResult,
+      seuilCategorieResult,
     ] = await Promise.all([
       supabase.from('niveau_perfect_store')
-        .select('code, rang, dispo_rayon_min, visibilite_min, promotion_min')
+        .select('code, rang, visibilite_min, promotion_min')
         .order('rang', { ascending: false }),
       supabase.from('standard_assortiment')
         .select('segment, grade, sku_cibles, min_sku_presents, heros_obligatoires')
@@ -793,8 +853,10 @@ async function loadData() {
       supabase.from('poids_reference')
         .select('reference_produit_id, canal, poids, reference_produit(id, nom, categorie_produit(code, nom))')
         .eq('base_calcul', 'taux_revu'),
+      supabase.from('seuil_disponibilite_categorie').select('categorie_produit_id, seuil_min, categorie_produit(code)'),
     ])
     if (niveauResult.error) throw niveauResult.error
+    if (seuilCategorieResult.error) throw seuilCategorieResult.error
     if (assortimentResult.error) throw assortimentResult.error
     if (elementResult.error) throw elementResult.error
     if (standardResult.error) throw standardResult.error
@@ -803,6 +865,11 @@ async function loadData() {
     if (availabilityMappingResult.error) throw availabilityMappingResult.error
     if (tauxRevuResult.error) throw tauxRevuResult.error
     niveaux.value = niveauResult.data || []
+    // Ordre de lecture : EVAP, IMP, SCM.
+    const ordreFamille = ['EVAP', 'IMP', 'SCM']
+    seuilsCategorie.value = ((seuilCategorieResult.data || []) as any[])
+      .map(row => ({ categorie_produit_id: row.categorie_produit_id, code: one(row.categorie_produit)?.code ?? '', seuil_min: row.seuil_min }))
+      .sort((a, b) => ordreFamille.indexOf(a.code) - ordreFamille.indexOf(b.code))
     assortiments.value = assortimentResult.data || []
     const requisByElement = new Map<number, Record<string, boolean>>()
     for (const row of (standardResult.data || []) as any[]) {

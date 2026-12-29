@@ -358,7 +358,12 @@ est sur `Piloter › Activité` (`/admin/activite`).
 
 ## 3. Comment le niveau Perfect Store est calculé
 
-**Perfect Store = Disponibilité (OSA) + Assortiment + Visibilité + Promotion (optionnelle).**
+**Perfect Store = Disponibilité (EVAP et IMP) + Visibilité + Promotion (si une promotion est en cours).**
+
+Règle du client, réunion du 29/12/2026 : la disponibilité se juge par famille
+(EVAP au moins 60 %, IMP au moins 70 %). Elle est la même à tous les niveaux :
+c'est la visibilité qui donne le niveau. L'assortiment (nombre de références
+présentes) et la SCM restent affichés, pour information, sans bloquer.
 
 À chaque visite enregistrée, le moteur (`calculer_perfect_store`) calcule :
 
@@ -375,12 +380,16 @@ est sur `Piloter › Activité` (`/admin/activite`).
      segment/grade ;
    - **supermarchés (MT)** : quantité ≥ minimum **et** faces en rayon
      (facings) ≥ minimum (règle ET des standards MT).
-   La disponibilité rayon est la moyenne des 3 catégories. Attention :
-   disponibilité ≠ présence. Présence = au moins 1 unité ; disponibilité =
-   quantité minimale atteinte.
-3. **Assortiment** : nombre de références présentes ≥ minimum du
-   segment/grade ; références prioritaires (hero SKU, rôle « phare » dans la
-   liste « Références ») obligatoires si configuré.
+   Attention : disponibilité ≠ présence. Présence = au moins 1 unité ;
+   disponibilité = quantité minimale atteinte.
+3. **Disponibilité du point de vente** : « atteinte » si chaque famille qui a
+   une note minimale l'atteint (EVAP ≥ 60 %, IMP ≥ 70 %). Une famille sans
+   note minimale (SCM) ou sans note (aucune quantité définie pour ce type de
+   PDV) ne bloque pas. Il faut au moins une famille jugée : un pushcart est
+   jugé sur l'IMP seule, un kiosque sur l'EVAP seule. La moyenne des familles
+   (« disponibilité rayon ») reste affichée, mais ne décide plus.
+   L'**assortiment** (références présentes, références phares) est calculé et
+   affiché pour information.
 4. **Visibilité** : part des éléments **exigés** du niveau qui sont
    installés (matrice par segment). Les éléments marqués optionnels ne
    pénalisent jamais.
@@ -396,24 +405,28 @@ hors ligne).
 
 **Niveau atteint** = le plus haut niveau dont TOUS les critères passent :
 
-| Niveau | Dispo rayon min | Visibilité | Promotion (si applicable) |
+| Niveau | Disponibilité | Visibilité | Promotion (si applicable) |
 |---|---|---|---|
-| FLAGSHIP | ≥ 95 % | 100 % de l'exigé | 100 % |
-| VIP | ≥ 85 % | 100 % | 100 % |
-| CORE | ≥ 75 % | 100 % | 100 % |
-| BASIC | ≥ 60 % | 100 % | 100 % |
+| FLAGSHIP | EVAP ≥ 60 % et IMP ≥ 70 % | 100 % de l'exigé au niveau Flagship | 100 % |
+| VIP | la même | 100 % de l'exigé au niveau VIP | 100 % |
+| CORE | la même | 100 % de l'exigé au niveau Core | 100 % |
+| BASIC | la même | 100 % de l'exigé au niveau Basic | 100 % |
 
-En dessous de BASIC : « Non conforme ». Ces seuils s'éditent dans
-`Paramètres › Standards Perfect Store`, section « Seuils des niveaux ».
+En dessous de BASIC : « Non conforme ». Les notes minimales par famille
+s'éditent dans `Paramètres › Standards Perfect Store`, section
+« Disponibilité : note minimale par famille » (table
+`seuil_disponibilite_categorie`). Une case vide veut dire « ne bloque pas ».
+L'ancienne colonne `niveau_perfect_store.dispo_rayon_min` (95 / 85 / 75 / 60)
+n'est plus lue par le calcul.
 
 ---
 
 ## 4. Paramétrer les standards : où éditer quoi
 
 `Paramètres › Standards Perfect Store` (`/admin/perfect-store/standards`)
-présente cinq sections empilées, sans onglets : Seuils des niveaux,
-Assortiment, Poids des références dans la disponibilité, Visibilité exigée,
-Types de PDV. Un sommaire « Sur cette page » les liste sur grand écran.
+présente six sections empilées, sans onglets : Disponibilité (note minimale
+par famille), Seuils des niveaux, Assortiment (information), Poids des
+références dans la disponibilité, Visibilité exigée, Types de PDV. Un sommaire « Sur cette page » les liste sur grand écran.
 Admin et superviseur modifient ; les autres comptes qui ouvrent la page la
 consultent seulement. Chaque ligne s'enregistre par son bouton
 « Enregistrer ».
@@ -428,12 +441,13 @@ visibilité des types de PDV.
 |---|---|---|
 | Quantités minimales en boutiques (GT), par référence × segment × grade | `Paramètres › Référentiels`, liste « Seuils de disponibilité » | `seuil_disponibilite` |
 | Quantités et faces en rayon en supermarchés (MT), par référence × format (hypermarché, supermarché moyen, petit supermarché) | `Paramètres › Référentiels`, liste « Seuils de disponibilité, supermarchés (MT) » | `seuil_disponibilite_mt` |
-| Assortiment (références cibles, minimum présent, références prioritaires obligatoires) | `Paramètres › Standards Perfect Store`, section « Assortiment » | `standard_assortiment` |
+| Note minimale de disponibilité par famille (EVAP 60 %, IMP 70 %, SCM vide) | `Paramètres › Standards Perfect Store`, section « Disponibilité : note minimale par famille » | `seuil_disponibilite_categorie` |
+| Assortiment, pour information (références cibles, minimum présent, références prioritaires) | `Paramètres › Standards Perfect Store`, section « Assortiment (information) » | `standard_assortiment` |
 | Poids des références utilisés par le calcul (« taux revus », GT et MT, 100 % par famille et par canal) | `Paramètres › Standards Perfect Store`, section « Poids des références dans la disponibilité » | `poids_reference` (`base_calcul = 'taux_revu'`) |
 | Ajouter une référence au calcul (ligne « Taux revu ») ; anciens poids selon les ventes | `Paramètres › Référentiels`, liste « Poids des références » (colonne Pondération) | `poids_reference` (`taux_vente` ou `taux_revu`) |
 | Matrice de visibilité (éléments exigés par niveau et segment, caractère optionnel) | `Paramètres › Standards Perfect Store`, section « Visibilité exigée » (filtres Segment et Pilier) | `standard_visibilite` |
 | Rattacher un type de PDV à ses standards (grille de visibilité, segment et grade de disponibilité) | `Paramètres › Standards Perfect Store`, section « Types de PDV » | `segment_grade_type_pdv`, `segment_visibilite_type_pdv` |
-| Seuils des niveaux (95 / 85 / 75 / 60) | `Paramètres › Standards Perfect Store`, section « Seuils des niveaux » | `niveau_perfect_store` |
+| Seuils des niveaux (visibilité et promotion exigées) | `Paramètres › Standards Perfect Store`, section « Seuils des niveaux » | `niveau_perfect_store` |
 | Produits du formulaire (libellé, ordre, actif, seuil « stock bas ») | `Paramètres › Produits du formulaire` (`/admin/produits/seuils`) | `sku_thresholds` |
 | Relier un produit du formulaire à une référence notée | `Paramètres › Référentiels`, liste « Correspondance des références » | `correspondance_reference` |
 | Rôle d'une référence (phare, soutien, croissance, nouveauté, à retirer) | `Paramètres › Référentiels`, liste « Références » | `reference_produit.role` |

@@ -5,9 +5,12 @@
 //
 // Les calculs suivent calculer_dispo_categorie (SQL, source de vérité) : dans
 // une famille, chaque référence pèse son poids « taux revu » (fichier client du
-// 27/12/2026, BASE_POIDS_SCORE) ; la note est la moyenne
-// arrondie des familles qui ont au moins un seuil pour le type et le grade.
-import { listeFrancaise, type CriteresPerfectStore, type NiveauCritere, type SegmentCritere } from './criteresPerfectStore'
+// 27/12/2026, BASE_POIDS_SCORE). Chaque famille qui a au moins un seuil pour le
+// type et le grade a sa note ; le magasin est bon en disponibilité si chaque
+// note atteint le seuil de sa famille (réunion du 29/12/2026 : EVAP 60 %,
+// IMP 70 %).
+import { listeFrancaise, type CriteresPerfectStore, type SegmentCritere } from './criteresPerfectStore'
+import { disponibiliteAtteinte, jugerCategories, type CategorieJugee } from './perfectStore'
 
 // ---- Lignes lues en base -----------------------------------------------------
 
@@ -50,22 +53,27 @@ export function referencesComptees(q: QuantitesStandards, segment: string, grade
   return q.references.filter(r => ids.has(r.id) && q.poids.some(p => p.reference_produit_id === r.id && p.canal === canalDe(segment)))
 }
 
-/** Disponibilité (0-100) si seules les références `auSeuil` atteignent leur quantité ; null sans seuil. */
-export function disponibiliteSimulee(q: QuantitesStandards, segment: string, grade: string, auSeuil: Set<number>): number | null {
+/**
+ * Note de chaque famille (0-100) si seules les références `auSeuil` atteignent
+ * leur quantité. Clés en minuscules (evap, imp, scm) ; famille sans seuil : absente.
+ */
+export function notesSimulees(q: QuantitesStandards, segment: string, grade: string, auSeuil: Set<number>): Record<string, number | null> {
   const refs = referencesComptees(q, segment, grade)
   const canal = canalDe(segment)
-  const familles = [...new Set(refs.map(r => r.famille))].map((f) => {
+  const notes: Record<string, number | null> = {}
+  for (const f of new Set(refs.map(r => r.famille))) {
     const membres = refs.filter(r => r.famille === f)
     const total = membres.reduce((t, r) => t + poidsDe(q, r.id, canal), 0)
-    return total > 0 ? Math.round((100 * membres.filter(r => auSeuil.has(r.id)).reduce((t, r) => t + poidsDe(q, r.id, canal), 0)) / total) : null
-  }).filter((v): v is number => v !== null)
-  return familles.length ? Math.round(familles.reduce((t, v) => t + v, 0) / familles.length) : null
+    notes[f.toLowerCase()] = total > 0
+      ? Math.round((100 * membres.filter(r => auSeuil.has(r.id)).reduce((t, r) => t + poidsDe(q, r.id, canal), 0)) / total)
+      : null
+  }
+  return notes
 }
 
-/** Niveau le plus haut permis par cette disponibilité seule ; null sous le premier niveau. */
-export function niveauPermis(c: CriteresPerfectStore, dispo: number | null): NiveauCritere | null {
-  if (dispo === null) return null
-  return [...c.niveaux].sort((a, b) => b.rang - a.rang).find(n => dispo >= (n.dispoMin ?? 0)) ?? null
+/** Ces notes face aux seuils par catégorie : le détail, et le verdict. */
+export function jugerDisponibilite(c: CriteresPerfectStore, notes: Record<string, number | null>): { categories: CategorieJugee[], ok: boolean } {
+  return { categories: jugerCategories(notes, c.seuilsCategorie), ok: disponibiliteAtteinte(notes, c.seuilsCategorie) }
 }
 
 /** Pour chaque famille, la référence qui pèse le plus. */
@@ -100,7 +108,17 @@ export function gradesSansQuantite(c: CriteresPerfectStore, q: QuantitesStandard
     .map(g => libelleGrade(sg, g)))
 }
 
-export interface SituationDisponibilite { texte: string, dispo: number | null, niveau: NiveauCritere | null }
+export interface SituationDisponibilite {
+  texte: string
+  /** Familles notées pour ce type, avec leur seuil. */
+  categories: CategorieJugee[]
+  /** Vrai si chaque famille qui a un seuil l'atteint. */
+  ok: boolean
+}
+
+/** « EVAP 35 %, IMP 100 % » : les familles notées. */
+export const texteNotes = (categories: readonly CategorieJugee[]): string =>
+  categories.filter(x => x.note != null).map(x => `${x.code} ${x.note} %`).join(', ') || 'Non calculée'
 
 export interface ExempleDisponibilite {
   /** « Boutique A ». */
@@ -119,10 +137,8 @@ export function exempleDisponibilite(c: CriteresPerfectStore, q: QuantitesStanda
   if (!g) return null
   const cles = referencesCles(q, g.segment, g.grade)
   const tous = referencesComptees(q, g.segment, g.grade).map(r => r.id)
-  const situation = (texte: string, ids: number[]): SituationDisponibilite => {
-    const dispo = disponibiliteSimulee(q, g.segment, g.grade, new Set(ids))
-    return { texte, dispo, niveau: niveauPermis(c, dispo) }
-  }
+  const situation = (texte: string, ids: number[]): SituationDisponibilite =>
+    ({ texte, ...jugerDisponibilite(c, notesSimulees(q, g.segment, g.grade, new Set(ids))) })
   return {
     nom: g.nom,
     segment: g.segment,

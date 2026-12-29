@@ -13,7 +13,7 @@
 
         <div class="flex-1 space-y-7 overflow-y-auto px-5 py-5 text-sm leading-6 text-slate-700 dark:text-slate-200">
           <section>
-            <h3 class="aide-titre">1. Quatre contrôles à chaque visite</h3>
+            <h3 class="aide-titre">1. Les contrôles à chaque visite</h3>
             <dl class="mt-2 space-y-3">
               <div v-for="p in piliers" :key="p.titre">
                 <dt class="font-semibold text-slate-900 dark:text-white">{{ p.titre }}</dt>
@@ -35,20 +35,20 @@
                 <thead>
                   <tr class="border-b border-slate-200 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
                     <th scope="col" class="py-1.5 pr-3 font-semibold">Références</th>
-                    <th scope="col" class="py-1.5 pr-3 text-right font-semibold">Disponibilité</th>
-                    <th scope="col" class="py-1.5 text-right font-semibold">Niveau possible</th>
+                    <th scope="col" class="py-1.5 pr-3 text-right font-semibold">Notes</th>
+                    <th scope="col" class="py-1.5 text-right font-semibold">Disponibilité</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="s in exemple.situations" :key="s.texte" class="border-b border-slate-100 dark:border-slate-800">
                     <th scope="row" class="py-1.5 pr-3 font-normal">{{ s.texte }}</th>
-                    <td class="py-1.5 pr-3 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{{ pctCritere(s.dispo) }}</td>
-                    <td class="py-1.5 text-right">{{ s.niveau?.libelle ?? 'Aucun' }}</td>
+                    <td class="py-1.5 pr-3 text-right font-semibold tabular-nums text-slate-900 dark:text-white">{{ texteNotes(s.categories) }}</td>
+                    <td class="py-1.5 text-right">{{ s.ok ? 'Atteinte' : 'Insuffisante' }}</td>
                   </tr>
                 </tbody>
               </table>
               <p class="mt-2 text-slate-600 dark:text-slate-300">
-                Niveau possible avec la disponibilité seule : il faut aussi réussir les autres contrôles.
+                Note minimale : {{ texteSeuilsDisponibilite(criteres) }}. Avec la disponibilité atteinte, c'est la visibilité qui donne le niveau.
               </p>
             </template>
             <p v-else class="mt-2">Aucune quantité minimum n'est définie : aucun exemple possible.</p>
@@ -84,8 +84,8 @@
 // Aide « Comment c'est calculé » des pages Critères et Standards (24/12/2026).
 // Textes : utils/aidePerfectStore.ts ; chiffres : les standards en base.
 import { RAISONS_NON_CONFORME, etapesNiveau, piliersPerfectStore } from '~/utils/aidePerfectStore'
-import { pctCritere, type CriteresPerfectStore } from '~/utils/criteresPerfectStore'
-import { exempleDisponibilite, type QuantitesStandards } from '~/utils/disponibiliteStandards'
+import { texteSeuilsDisponibilite, type CriteresPerfectStore } from '~/utils/criteresPerfectStore'
+import { exempleDisponibilite, texteNotes, type QuantitesStandards } from '~/utils/disponibiliteStandards'
 
 const props = defineProps<{ criteres: CriteresPerfectStore | null }>()
 

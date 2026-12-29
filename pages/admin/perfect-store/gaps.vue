@@ -44,17 +44,17 @@
           color="blue"
         />
         <StatsCard
-          title="Disponibilité insuffisante"
-          :value="String(compte.dispo)"
-          subtitle="sous le seuil du niveau visé"
+          title="EVAP insuffisante"
+          :value="String(compte.evap)"
+          subtitle="sous la note minimale de la famille"
           icon="i-heroicons-cube"
           color="red"
         />
         <StatsCard
-          title="Assortiment incomplet"
-          :value="String(compte.assortiment)"
-          subtitle="références attendues manquantes"
-          icon="i-heroicons-squares-2x2"
+          title="IMP insuffisante"
+          :value="String(compte.imp)"
+          subtitle="sous la note minimale de la famille"
+          icon="i-heroicons-cube"
           color="orange"
         />
         <StatsCard
@@ -114,8 +114,7 @@
                 <th>Territoire</th>
                 <th>Type</th>
                 <th>Niveau</th>
-                <th class="text-right">Disponibilité</th>
-                <th>Assortiment</th>
+                <th class="text-right">Disponibilité par famille</th>
                 <th>Éléments manquants</th>
               </tr>
             </thead>
@@ -143,35 +142,22 @@
                   <span class="mt-1 block text-xs text-slate-600 dark:text-slate-300">vise {{ niveauCourt(m.niveau_cible) }}</span>
                 </td>
                 <td class="whitespace-nowrap text-right tabular-nums">
-                  <!-- Disponibilité nulle = pas de seuil pour ce type de PDV (jamais un relevé manquant : il vaut 0 %). -->
+                  <!-- Aucune note = pas de quantité minimale pour ce type de PDV (jamais un relevé manquant : il vaut 0 %). -->
                   <span v-if="m.dispo_rayon == null" class="ml-auto block max-w-48 whitespace-normal text-xs text-slate-600 dark:text-slate-300">{{ libelleSansSeuil(m.type_pdv) }}</span>
                   <template v-else>
+                    <!-- Une ligne par famille notée : la note, puis sa note minimale. -->
                     <span
-                      class="inline-flex items-center justify-end gap-1"
-                      :class="m.dispo_manque ? 'font-semibold text-red-700 dark:text-red-300' : 'text-slate-700 dark:text-slate-200'"
+                      v-for="c in famillesNotees(m)"
+                      :key="c.code"
+                      class="flex items-center justify-end gap-1"
+                      :class="c.sousSeuil ? 'font-semibold text-red-700 dark:text-red-300' : 'text-slate-700 dark:text-slate-200'"
                     >
-                      <UIcon v-if="m.dispo_manque" name="i-heroicons-exclamation-circle" class="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {{ Number(m.dispo_rayon).toFixed(0) }} %
-                      <span v-if="m.dispo_manque" class="sr-only">, insuffisante</span>
+                      <UIcon v-if="c.sousSeuil" name="i-heroicons-exclamation-circle" class="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {{ c.code }} {{ Number(c.note).toFixed(0) }} %
+                      <span v-if="c.seuil != null" class="text-xs font-normal text-slate-600 dark:text-slate-300">/ min. {{ c.seuil }} %</span>
+                      <span v-if="c.sousSeuil" class="sr-only">, insuffisante</span>
                     </span>
-                    <span class="block text-xs text-slate-600 dark:text-slate-300">minimum {{ m.dispo_rayon_min }} %</span>
                   </template>
-                </td>
-                <td class="whitespace-nowrap">
-                  <!-- Sans seuil de disponibilité pour ce type, « complet » serait trompeur. -->
-                  <span v-if="m.dispo_rayon == null && !m.assortiment_manque" class="text-slate-600 dark:text-slate-300" :title="libelleSansSeuil(m.type_pdv)">Non évaluable</span>
-                  <span
-                    v-else
-                    class="inline-flex items-center gap-1.5"
-                    :class="m.assortiment_manque ? 'font-semibold text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'"
-                  >
-                    <UIcon
-                      :name="m.assortiment_manque ? 'i-heroicons-x-circle' : 'i-heroicons-check-circle'"
-                      class="h-4 w-4 shrink-0"
-                      aria-hidden="true"
-                    />
-                    {{ m.assortiment_manque ? 'Incomplet' : 'Complet' }}
-                  </span>
                 </td>
                 <td class="min-w-56 text-sm">
                   <template v-if="(m.visibilite_manques || []).length || (m.promotion_manques || []).length">
@@ -215,7 +201,7 @@ import { NIVEAUX_PS as NIVEAUX, COULEUR_NON_CONFORME, niveauPerfectStore as nive
 // Le moteur existe depuis juillet et n'était exposé que dans un encart de
 // pages/admin/index.vue : la vue `v_perfect_store_manques` (en-tête « gap to
 // next level ») calcule, pour la DERNIÈRE visite de chaque PDV, ce qui manque
-// pour atteindre le niveau Perfect Store suivant — disponibilité, assortiment,
+// pour atteindre le niveau Perfect Store suivant — disponibilité par famille,
 // éléments de visibilité et de promotion. Cette page lui donne un écran à part
 // entière, avec le périmètre géographique complet.
 //
@@ -224,7 +210,7 @@ import { NIVEAUX_PS as NIVEAUX, COULEUR_NON_CONFORME, niveauPerfectStore as nive
 // serveur mais un décompte de ce qui est affiché — d'où les sous-titres qui le
 // disent explicitement.
 import { plageDePeriode, type PeriodePreset } from '~/utils/periode'
-import { libelleSansSeuil } from '~/utils/perfectStore'
+import { categoriesDeLigne, libelleSansSeuil } from '~/utils/perfectStore'
 import type { PerfectStoreManqueItem } from '~/composables/usePerfectStore'
 
 definePageMeta({ middleware: ['auth', 'admin'], layout: 'admin' })
@@ -282,9 +268,13 @@ const filtres = computed(() => ({
   dateFin: periode.value.fin,
 }))
 
+// Disponibilité : chaque famille (EVAP, IMP) face à sa note minimale (29/12/2026).
+const famillesNotees = (m: PerfectStoreManqueItem) => categoriesDeLigne(m).filter(c => c.note != null)
+const sousSeuil = (m: PerfectStoreManqueItem, code: string) => categoriesDeLigne(m).some(c => c.code === code && c.sousSeuil)
+
 const compte = computed(() => ({
-  dispo: manques.value.filter(m => m.dispo_manque).length,
-  assortiment: manques.value.filter(m => m.assortiment_manque).length,
+  evap: manques.value.filter(m => sousSeuil(m, 'EVAP')).length,
+  imp: manques.value.filter(m => sousSeuil(m, 'IMP')).length,
   visibilitePromo: manques.value.filter(m =>
     (m.visibilite_manques?.length || 0) + (m.promotion_manques?.length || 0) > 0,
   ).length,
@@ -327,10 +317,11 @@ function exporter() {
       Type: m.type_pdv ?? '',
       'Niveau actuel': niveauCourt(m.niveau_actuel),
       'Niveau visé': niveauCourt(m.niveau_cible),
-      'Disponibilité %': m.dispo_rayon ?? '',
-      'Disponibilité minimum %': m.dispo_rayon_min ?? '',
+      'EVAP %': m.dispo_rayon_evap ?? '',
+      'EVAP minimum %': m.seuil_evap ?? '',
+      'IMP %': m.dispo_rayon_imp ?? '',
+      'IMP minimum %': m.seuil_imp ?? '',
       'Disponibilité insuffisante': m.dispo_manque ? 'oui' : 'non',
-      'Assortiment incomplet': m.assortiment_manque ? 'oui' : 'non',
       'Visibilité manquante': (m.visibilite_manques || []).join(' / '),
       'Promotion manquante': (m.promotion_manques || []).join(' / '),
     })),

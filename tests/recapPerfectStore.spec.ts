@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { RAISONS_NON_CONFORME, etapesNiveau, exigeesEnEntier, piliersPerfectStore } from '../utils/aidePerfectStore'
 import { construireCriteres, libelleElement, type EntreeCriteres } from '../utils/criteresPerfectStore'
-import { exempleDisponibilite, type QuantitesStandards } from '../utils/disponibiliteStandards'
+import { exempleDisponibilite, texteNotes, type QuantitesStandards } from '../utils/disponibiliteStandards'
 import { construireRecap, type CompteNiveau } from '../utils/recapPerfectStore'
 import { FALLBACK_VISIBILITY_ELEMENTS } from '../utils/visibilityStandards'
 import { entreeCriteres } from './fixtures/criteresPerfectStore'
@@ -34,9 +34,11 @@ const comptes: CompteNiveau[] = [
 describe('récapitulatif Perfect Store', () => {
   it('montre ce qui s\'ajoute à chaque niveau du Porridge', () => {
     const r = construireRecap(c, 'porridge', quantites, comptes)!
-    expect(r.lignes.map(l => [l.libelle, l.dispoMin, l.ajoutes])).toEqual([
-      ['Basic', 60, ['Nappe']], ['Core', 75, ['Tablier']], ['VIP', 85, ['Parasols']], ['Flagship', 95, ['Espace assis']],
+    expect(r.lignes.map(l => [l.libelle, l.ajoutes])).toEqual([
+      ['Basic', ['Nappe']], ['Core', ['Tablier']], ['VIP', ['Parasols']], ['Flagship', ['Espace assis']],
     ])
+    // La disponibilité ne dépend plus du niveau.
+    expect(r.disponibilite).toBe('EVAP 60 %, IMP 70 %')
     expect(r.lignes.every(l => !l.retires.length)).toBe(true)
   })
 
@@ -64,10 +66,12 @@ describe('récapitulatif Perfect Store', () => {
 
 describe('aide « Comment c\'est calculé »', () => {
   it('reprend les seuils et les niveaux en vigueur', () => {
-    expect(piliersPerfectStore(c).map(p => p.titre)).toEqual(['Disponibilité', 'Assortiment', 'Visibilité', 'Promotion'])
-    expect(piliersPerfectStore(c)[0].texte).toContain('Basic 60 %, Core 75 %, VIP 85 %, Flagship 95 %')
-    expect(etapesNiveau(c)[0]).toContain('essaie d\'abord Flagship')
-    expect(etapesNiveau(c)[1]).toBe('Sinon, elle essaie VIP, puis Core, puis Basic.')
+    expect(piliersPerfectStore(c).map(p => p.titre)).toEqual(['Disponibilité', 'Visibilité', 'Promotion', 'Assortiment (information)'])
+    expect(piliersPerfectStore(c)[0].texte).toContain('la même à tous les niveaux : EVAP 60 %, IMP 70 %.')
+    expect(piliersPerfectStore(c)[3].note).toContain('ne bloque plus')
+    expect(etapesNiveau(c)[0]).toContain('visibilité qui donne le niveau')
+    expect(etapesNiveau(c)[1]).toContain('essaie d\'abord Flagship')
+    expect(etapesNiveau(c)[2]).toBe('Sinon, elle essaie VIP, puis Core, puis Basic.')
     expect(RAISONS_NON_CONFORME.length).toBeGreaterThan(0)
     expect(exigeesEnEntier(c)).toBe(true)
   })
@@ -75,10 +79,11 @@ describe('aide « Comment c\'est calculé »', () => {
   it('calcule son exemple, et s\'en passe sans standard', () => {
     const e = exempleDisponibilite(c, quantites)!
     expect(e.nom).toBe('Boutique A')
-    expect(e.situations.map(s => [s.texte, s.dispo, s.niveau?.libelle ?? null])).toEqual([
-      ['Toutes', 100, 'Flagship'], ['BR 150g seule', 80, 'Core'], ['Toutes sauf BR 150g', 20, null],
+    // BR 150g pèse 80 % de l'EVAP : seule, elle passe la note minimale de 60 % ; sans elle, non.
+    expect(e.situations.map(s => [s.texte, texteNotes(s.categories), s.ok])).toEqual([
+      ['Toutes', 'EVAP 100 %', true], ['BR 150g seule', 'EVAP 80 %', true], ['Toutes sauf BR 150g', 'EVAP 20 %', false],
     ])
-    const vide = construireCriteres({ niveaux: [], assortiments: [], elements: [], standards: [], heros: [] })
+    const vide = construireCriteres({ niveaux: [], seuilsCategorie: [], assortiments: [], elements: [], standards: [], heros: [] })
     expect(exempleDisponibilite(vide, quantites)).toBeNull()
     expect(etapesNiveau(vide)).toEqual([])
     expect(exigeesEnEntier(vide)).toBe(false)

@@ -203,7 +203,7 @@ const sommaire = computed(() => {
     { titre: 'Routing', detail: `${r.chiffres.tournees} tournées, ${fmtPct(r.chiffres.realisation_pct)} de réalisation` },
     { titre: 'Réalisation par type de point de vente', detail: r.objectif_grille ? `objectif de la grille : ${r.objectif_grille.total} PDV` : 'sans objectif (pas de tournée quota)' },
     { titre: 'Perfect Store', detail: `${fmtPct(r.chiffres.perfect_store_pct)} atteint, mix premium ${fmtPct(r.chiffres.mix_premium_pct)} (cible ${CIBLE_MIX_PREMIUM} %)` },
-    ...(r.criteres ? [{ titre: 'Critères du Perfect Store', detail: 'seuils des niveaux, assortiment et éléments exigés par type de point de vente (2 slides)' }] : []),
+    ...(r.criteres ? [{ titre: 'Critères du Perfect Store', detail: 'disponibilité par famille, seuils des niveaux et éléments exigés par type de point de vente (2 slides)' }] : []),
     { titre: 'Performance par merchandiser', detail: `${r.merchandisers.length} merchandisers` },
     { titre: 'Déploiement', detail: r.deploiement.visites_renseignees ? `${r.deploiement.poses} poses, ${r.deploiement.affiches} affiches, ${r.deploiement.branding} branding, ${r.deploiement.cartons} cartons` : 'aucun déploiement déclaré' },
     ...(r.ssf.length ? [{ titre: 'Suivi par SSF', detail: `${r.ssf.filter(l => l.cle !== 'sans').length} SSF` }] : []),
